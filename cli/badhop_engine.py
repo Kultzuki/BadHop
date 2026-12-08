@@ -37,7 +37,21 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 warnings.filterwarnings("ignore", category=CryptographyDeprecationWarning)
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-DEFAULT_DB_PATH = ROOT_DIR / "data" / "badhop.rl"
+
+
+def _resolve_default_db_path() -> Path:
+    local = ROOT_DIR / "data" / "badhop.rl"
+    if local.is_file():
+        return local
+    import sys
+
+    shared = Path(sys.prefix) / "share" / "badhop" / "badhop.rl"
+    if shared.is_file():
+        return shared
+    return local
+
+
+DEFAULT_DB_PATH = _resolve_default_db_path()
 
 # Policy cutoff dates (ISO YYYY-MM-DD)
 WINDOWS_P256_ROOT_REMOVAL_DATE = "2027-02-23"
@@ -120,6 +134,27 @@ def _projects_leaf_renewal(
     return not_before <= POLICY_PROJECTION_BASELINE <= not_after
 
 
+def _normalize_dns_name(name: str) -> str:
+    """Normalize a DNS hostname, SAN pattern, or Name Constraint with IDNA/punycode."""
+    s = name.strip().rstrip(".").lower()
+    if not s:
+        return ""
+    prefix = ""
+    rest = s
+    if rest.startswith("*."):
+        prefix = "*."
+        rest = rest[2:]
+    elif rest.startswith("."):
+        prefix = "."
+        rest = rest[1:]
+    if rest and not rest.isascii():
+        try:
+            rest = rest.encode("idna").decode("ascii").lower()
+        except UnicodeError:
+            pass
+    return prefix + rest
+
+
 def dns_matches_constraint(hostname: str, constraint: str) -> bool:
     """
     RFC 5280 §4.2.1.10 DNS Name Constraint matching.
@@ -127,8 +162,8 @@ def dns_matches_constraint(hostname: str, constraint: str) -> bool:
     - No leading dot ('example.com'): matches exact ('example.com') or any subdomain
       ('a.example.com'), but NOT 'notexample.com'.
     """
-    host = hostname.strip().lower().rstrip(".")
-    cons = constraint.strip().lower().rstrip(".")
+    host = _normalize_dns_name(hostname)
+    cons = _normalize_dns_name(constraint)
     if not host or not cons:
         return False
     if cons.startswith("."):
@@ -142,8 +177,8 @@ def dns_san_permitted_by_constraint(san_dns: str, constraint: str) -> bool:
     A wildcard '*.example.com' is permitted by `constraint` ONLY if every single-label
     expansion '<label>.example.com' falls within `constraint`.
     """
-    san = san_dns.strip().lower().rstrip(".")
-    cons = constraint.strip().lower().rstrip(".")
+    san = _normalize_dns_name(san_dns)
+    cons = _normalize_dns_name(constraint)
     if not san or not cons:
         return False
     if not san.startswith("*."):
@@ -162,8 +197,8 @@ def dns_san_excluded_by_constraint(san_dns: str, constraint: str) -> bool:
     A wildcard '*.example.com' is excluded if ANY single-label expansion '<label>.example.com'
     overlaps `constraint` (e.g., '.example.com', 'example.com', or 'sub.example.com').
     """
-    san = san_dns.strip().lower().rstrip(".")
-    cons = constraint.strip().lower().rstrip(".")
+    san = _normalize_dns_name(san_dns)
+    cons = _normalize_dns_name(constraint)
     if not san or not cons:
         return False
     if not san.startswith("*."):
@@ -194,14 +229,30 @@ def ip_matches_constraint(ip_str: str, cidr_str: str) -> bool:
 # X.509 parsing & cryptographic verification
 # ---------------------------------------------------------------------------
 
-PEM_MARKER_RE = re.compile(r"-----(BEGIN|END) CERTIFICATE-----")
+PEM_MARKER_RE = re.compile(r"-----(BEGIN|END) (TRUSTED )?CERTIFICATE-----")
+
+
+def _strip_trusted_cert_aux_der(der_bytes: bytes) -> bytes:
+    """Strip OpenSSL TRUSTED CERTIFICATE trailing CertAux TLV after the X.509 SEQUENCE."""
+    if len(der_bytes) < 2 or der_bytes[0] != 0x30:
+        return der_bytes
+    length_byte = der_bytes[1]
+    if length_byte < 0x80:
+        total = 2 + length_byte
+    else:
+        num_octets = length_byte & 0x7F
+        if num_octets == 0 or 2 + num_octets > len(der_bytes):
+            return der_bytes
+        content_len = int.from_bytes(der_bytes[2 : 2 + num_octets], "big")
+        total = 2 + num_octets + content_len
+    return der_bytes[:total] if total <= len(der_bytes) else der_bytes
 
 
 def split_pem_blocks_strict(pem_text: str) -> tuple[list[str], list[str]]:
     """
-    Sequentially scan PEM certificate markers, tolerating surrounding non-PEM stdout
-    (such as openssl s_client logs), while strictly detecting truncated/unclosed
-    BEGIN blocks, nested BEGIN markers, or stray END markers.
+    Sequentially scan PEM certificate markers (including RHEL/Fedora TRUSTED CERTIFICATE),
+    tolerating surrounding non-PEM stdout (such as openssl s_client logs), while strictly
+    detecting truncated/unclosed BEGIN blocks, nested BEGIN markers, or stray END markers.
     Returns (valid_blocks, parse_error_messages).
     """
     if not pem_text:
@@ -209,16 +260,22 @@ def split_pem_blocks_strict(pem_text: str) -> tuple[list[str], list[str]]:
     blocks: list[str] = []
     errors: list[str] = []
     open_start: int | None = None
+    open_trusted: bool = False
 
     for m in PEM_MARKER_RE.finditer(pem_text):
         kind = m.group(1)
+        is_trusted = bool(m.group(2))
         if kind == "BEGIN":
             if open_start is not None:
                 errors.append("Truncated or unclosed PEM certificate block before next BEGIN")
             open_start = m.start()
+            open_trusted = is_trusted
         else:  # END
             if open_start is None:
                 errors.append("Unexpected END CERTIFICATE marker without matching BEGIN")
+            elif is_trusted != open_trusted:
+                errors.append("Mismatched BEGIN/END PEM certificate markers")
+                open_start = None
             else:
                 blocks.append(pem_text[open_start : m.end()])
                 open_start = None
@@ -267,8 +324,17 @@ class ParsedCert:
 
 
 def parse_pem_cert(pem_str: str, role: str = "Intermediate") -> ParsedCert:
-    """Parse a single PEM certificate into a normalized metadata dict + x509 object."""
-    cert = x509.load_pem_x509_certificate(pem_str.encode("utf-8"))
+    """Parse a single PEM certificate (including TRUSTED CERTIFICATE) into normalized metadata + x509 object."""
+    if "BEGIN TRUSTED CERTIFICATE" in pem_str:
+        b64_lines = [
+            line.strip()
+            for line in pem_str.splitlines()
+            if line.strip() and not line.strip().startswith("-----")
+        ]
+        raw_der = base64.b64decode("".join(b64_lines))
+        cert = x509.load_der_x509_certificate(_strip_trusted_cert_aux_der(raw_der))
+    else:
+        cert = x509.load_pem_x509_certificate(pem_str.encode("utf-8"))
     der_bytes = cert.public_bytes(serialization.Encoding.DER)
     sha256 = hashlib.sha256(der_bytes).hexdigest()
 
@@ -486,8 +552,9 @@ def hostname_matches_leaf_san(
     except ValueError:
         pass
 
+    h = _normalize_dns_name(h)
     for raw_pattern in san_dns or []:
-        p = raw_pattern.strip().rstrip(".").lower()
+        p = _normalize_dns_name(raw_pattern)
         if not p:
             continue
         if h == p:
@@ -723,7 +790,10 @@ def _check_what_if(
         if rule.get("cert_sha256"):
             shas.append(str(rule["cert_sha256"]).lower())
 
-        if any(o and (owner == o or o in owner) for o in owners):
+        if any(
+            o and (owner == o or (owner.startswith(o) and owner[len(o)] in " ,.-("))
+            for o in owners
+        ):
             return f"What-If custom distrust triggered for CA Owner '{node.get('ca_owner')}'"
         if spki and spki in spkis:
             return f"What-If custom distrust triggered for SPKI {spki[:16]}..."
@@ -870,7 +940,12 @@ class BadHopEngine:
         Returns {"valid": bool, "failing_hop_index": int|None, "failing_cert": str|None,
                  "reason_code": str|None, "reason_detail": str|None}.
         """
-        if len(path) < 2:
+        is_standalone_root = (
+            len(path) == 1
+            and path[0].get("record_type") == "Root"
+            and bool(path[0].get("is_ca", False))
+        )
+        if len(path) < 2 and not is_standalone_root:
             return {
                 "valid": False,
                 "failing_hop_index": 0,
@@ -1578,6 +1653,17 @@ class BadHopEngine:
                         ):
                             if rp and rp[-1]["sha256"] in custom_root_shas:
                                 candidate_paths.append(([leaf_meta] + rp, False))
+                # Direct CCADB CA cert or standalone root audit against custom_bundle
+                if not direct_issuers_sent and leaf_meta.get("is_ca"):
+                    if leaf_meta["sha256"] in custom_root_shas:
+                        candidate_paths.append(([leaf_meta], False))
+                    elif leaf_meta.get("in_ccadb"):
+                        allowed_with_leaf = sent_shas + [leaf_meta["sha256"]]
+                        for rp in self._query_relate_paths_from_sha(
+                            leaf_meta["sha256"], allowed_with_leaf, allow_firefox_preload=False
+                        ):
+                            if len(rp) >= 2 and rp[-1]["sha256"] in custom_root_shas:
+                                candidate_paths.append(([leaf_meta] + rp[1:], False))
             else:
                 allow_preload = profile == "firefox"
                 # 3a. Paths starting from server-sent direct issuers
@@ -1607,18 +1693,22 @@ class BadHopEngine:
                             elif top.get("record_type") == "Root":
                                 candidate_paths.append(([leaf_meta] + trail, False))
 
-                # 3a-bis. If the uploaded leaf is itself a CCADB CA cert (direct CA audit) and no
-                # server-sent parent was provided, traverse directly from it in Relate.
-                if not direct_issuers_sent and leaf_meta.get("is_ca") and leaf_meta.get("in_ccadb"):
-                    allowed_with_leaf = sent_shas + [leaf_meta["sha256"]]
-                    for rp in self._query_relate_paths_from_sha(
-                        leaf_meta["sha256"], allowed_with_leaf, allow_firefox_preload=allow_preload
-                    ):
-                        if len(rp) >= 2:
-                            used_pre = any(
-                                n["sha256"] not in allowed_with_leaf for n in rp[1:-1]
-                            )
-                            candidate_paths.append(([leaf_meta] + rp[1:], used_pre))
+                # 3a-bis. If the uploaded leaf is itself a CCADB CA cert or standalone root
+                # and no server-sent parent was provided, traverse directly from it in Relate
+                # (or evaluate a standalone root as its own 1-node trust-anchor path).
+                if not direct_issuers_sent and leaf_meta.get("is_ca"):
+                    if leaf_meta.get("record_type") == "Root":
+                        candidate_paths.append(([leaf_meta], False))
+                    if leaf_meta.get("in_ccadb"):
+                        allowed_with_leaf = sent_shas + [leaf_meta["sha256"]]
+                        for rp in self._query_relate_paths_from_sha(
+                            leaf_meta["sha256"], allowed_with_leaf, allow_firefox_preload=allow_preload
+                        ):
+                            if len(rp) >= 2:
+                                used_pre = any(
+                                    n["sha256"] not in allowed_with_leaf for n in rp[1:-1]
+                                )
+                                candidate_paths.append(([leaf_meta] + rp[1:], used_pre))
 
                 # 3b. Firefox ONLY: if server omitted direct issuer, check Mozilla Remote Settings preloaded intermediates
                 # with strict cryptographic signature verification against the preloaded intermediate's SPKI!
@@ -2025,7 +2115,7 @@ class BadHopEngine:
                 ),
             }
 
-        # Case 2: Inspect whether direct issuer I_1 itself violates policy/validity for any failing store
+        # Case 2: Inspect whether direct issuer I_1 itself violates policy/validity or uses P-256
         i1_taint_reasons: list[str] = []
         nb = parse_iso_utc(direct_issuer["not_before"])
         na = parse_iso_utc(direct_issuer["not_after"])
@@ -2033,6 +2123,12 @@ class BadHopEngine:
             i1_taint_reasons.append(f"direct issuer '{direct_issuer['display_name']}' is expired ({direct_issuer['not_after']})")
         elif sim_dt < nb:
             i1_taint_reasons.append(f"direct issuer '{direct_issuer['display_name']}' is not yet valid ({direct_issuer['not_before']})")
+
+        if direct_issuer.get("is_p256_ca"):
+            i1_taint_reasons.append(
+                f"direct issuer '{direct_issuer['display_name']}' uses an ECDSA P-256 CA key "
+                f"(distrusted by Chrome/Edge starting {CHROME_P256_CA_DISTRUST_DATE}; cross-signing cannot remediate a P-256 direct issuer)"
+            )
 
         for st in failing_stores:
             gate = self._check_ca_policy_gate(direct_issuer, is_root=False, profile=st, sim_ymd=sim_ymd)
@@ -2071,7 +2167,7 @@ class BadHopEngine:
             """
             MATCH (s:SPKI {spki_sha256: $i1_spki})<-[:HAS_SPKI]-(alt:CACert)
             WHERE alt.subject_dn_hash = $i1_subject_dn_hash
-            MATCH p = (alt)-[:VERIFIED_SIGNED_BY*0..5]->(r:CACert)
+            MATCH p = (alt)-[:VERIFIED_SIGNED_BY*0..6]->(r:CACert)
             WHERE r.record_type = 'Root'
             WITH alt, nodes(p) AS ns, [n IN nodes(p) | n.spki_sha256] AS spkis
             WHERE ALL(i IN range(0, size(spkis) - 1)
@@ -2357,8 +2453,19 @@ class BadHopEngine:
         sim_dt = parse_iso_utc(sim_date) if sim_date else None
         if cert_sha256 and not spki_sha256:
             c = self.get_cert_by_sha256(cert_sha256)
-            if c:
-                spki_sha256 = c["spki_sha256"]
+            if not c:
+                return {
+                    "found": False,
+                    "error": f"No CA certificate with sha256 '{cert_sha256}' found in BadHop database.",
+                    "total_cross_owner_compromised_spkis": 0,
+                    "custom_bundle_checked": bool(custom_roots_pem),
+                    "custom_bundle_root_count": 0,
+                    "custom_bundle_exposed": False,
+                    "exposed_chain_count": 0,
+                    "exposed_chains": [],
+                    "leaked_spkis": [],
+                }
+            spki_sha256 = c["spki_sha256"]
 
         if spki_sha256:
             rows = self.db.execute(

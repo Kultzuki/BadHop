@@ -30,9 +30,8 @@ CCADB_SHAS_NEEDED = {
     # Fixture 2: Clean P-384 intermediate under Trustwave P-256 cross-signed root
     "ssl_issuing_ecc_r2": "7f3ee6366236ede6c1f7c21c443c644d32153edaa9357c3a6da879cdf2a6b0b6",
     "ssl_ecc_root_2022_x_trustwave_p256": "08d48685ef84c770b441f6365d707b1c7aa293ae2fd7aa159a24451380c60134",
-    # Fixture 3: Oct 2026 compromised eMudhra intermediate + Sectigo cross-sign
+    # Fixture 3: Oct 2026 compromised eMudhra SPKI (Sectigo cross-sign)
     "emudhra_g3b_sectigo_cross": "45a883f349aedfd5f3a649b5498ffb121712ba8b448f3f2a91dbc5a766fcddbe",
-    "emudhra_g3b_emsign": "42c4accd12c4f59597925e1a08a7a90102608543809308d50ec427e118ba1493",
     # Legacy container CA bundle roots (real CCADB roots)
     "root_aaa_cert_services": "d7a7a0fb5d7e2731d771e9484ebcdef71d5f0c3e0a2948782bc83ee0ea699ef4",
     "root_emsign_ecc_g3": "86a1ecba089c4a8d3bbe2734c612ba341d813e043cf9e8a862cd5c57a36bbe6b",
@@ -114,7 +113,7 @@ def main() -> None:
         ],
     )
 
-    # Fixture 3a: Oct 2026 compromised eMudhra intermediate (Sectigo cross-sign + eMudhra cert)
+    # Fixture 3a: Oct 2026 compromised eMudhra SPKI (Sectigo cross-sign)
     write_pem_file(
         FIXTURES_DIR / "emudhra_oct2026_container_exposure.pem",
         [

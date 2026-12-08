@@ -7,21 +7,21 @@
 
 ---
 
-## `0:00–0:20` · The Hook (Real December 2026 Crisis)
-**Visual:** Start on BadHop landing view (`neo4j.com` Live TLS loaded on `Mar 15 · Chrome`). Briefly hover over the top timeline pills (`Today`, `Feb 23 · Win`, `Mar 15 · Chrome`).
+## `0:00–0:20` · The Hook (Real December 2026 Crisis + Graph Headline Stat)
+**Visual:** Start on BadHop landing view (`neo4j.com` loaded on `Mar 15, 2027`, showing the **Check Any Website** bar and `Offline Engine Ready · 6,295 CAs`). Briefly point to the timeline pills (`Today`, `Feb 23, 2027`, `Mar 15, 2027`).
 
 **Voiceover:**
-> "Between December 3rd and 5th, 2026, Chrome and Edge announced they're distrusting all ECDSA P-256 CA keys on March 15, 2027—hitting about a quarter of the web, including `neo4j.com`. And just two months ago, the October 2026 eMudhra weak-key incident left Docker containers exposed through Sectigo cross-signs. Linear port-443 checkers miss all of this because Web PKI isn't a chain—it's a cyclic cross-signed graph. So we built **BadHop** on **Relate by Neo4j**."
+> "On March 15, 2027, Chrome and Edge are distrusting all ECDSA P-256 CA keys—not just the 3 Chrome P-256 roots, but **404 active TLS P-256 intermediates**. Our Relate graph proves **355 of those 404—87.9%—sit under non-P-256 parents**, so root-only checks completely miss them, including `neo4j.com`. Web PKI isn't a list—it's a cyclic cross-signed graph. So we built **BadHop** on **Relate by Neo4j**."
 
 ---
 
-## `0:20–0:50` · Live WASM Demo: `neo4j.com` vs. `Easy Chain Swap`
+## `0:20–0:50` · Live WASM Demo: `neo4j.com` Policy Projection vs. `Easy Chain Swap`
 **Visual:**
-- `0:20`: Point to `neo4j.com` (`Action Needed Before March 15, 2027`, `Chrome & Edge: Blocked Mar 15`) and scroll smoothly to Step 2 (`WE1` marked `Blocked Mar 15`) and Step 3 (`No DNS Changes Needed — Ready Today`).
+- `0:20`: Point to `neo4j.com` (`Renewal Warning: Chain Fails Mar 15, 2027 Policy` + `Policy Projection` callout showing the leaf expires Mar 6, 2027, `WE1` marked `Blocked Mar 15`, and `Candidate Clean Issuers` from RFC 8659 DNS CAA).
 - `0:35`: Click **`Easy Chain Swap`** in the examples bar. Watch the dashed emerald **`Swap Here`** arc animate to `SSL.com TLS ECC Root CA 2022` and the verdict flip to **`Easy Fix: Swap Your Chain File`**.
 
 **Voiceover:**
-> "Everything you're seeing runs 100% locally in `@relate/relate-wasm` inside a Web Worker—6,295 real CCADB CAs and 11,729 signature-verified edges. On `neo4j.com`, `WE1` is a P-256 intermediate, so Chrome fails on March 15. BadHop knows a chain swap can't bypass a blocked direct signer—it prescribes **Issue a New Certificate** and checks CCADB DNS CAA records to confirm **Ready Today · No DNS Edit Needed**. Now compare that to **SSL.com Cross-Sign**: here the direct signer is clean P-384, just routed through an expiring P-256 root. Relate traverses `:HAS_SPKI` and finds a dashed-emerald alternate cross-sign—**Swap Chain File, zero re-issuance needed**."
+> "Everything runs 100% locally in `@relate/relate-wasm` inside a Web Worker—6,295 real CCADB CAs and 11,729 signature-verified edges. You can type any domain into the **Check Any Website** bar or explore real examples. On `neo4j.com`, BadHop separates leaf expiry from policy projection: `WE1` is a P-256 intermediate, so renewing under it fails Chrome on March 15, and BadHop surfaces clean RFC 8659 DNS CAA issuer candidates. Now compare **Easy Chain Swap**: here the direct signer is clean P-384, just routed through a retiring P-256 root. Relate traverses `:HAS_SPKI` and finds a dashed-emerald cross-sign—**Swap Your Chain File, zero re-issuance needed**."
 
 ---
 
@@ -53,4 +53,4 @@
 - `1:45`: End card with **BadHop** title, GitHub repo URL, and Live Offline WASM Demo URL.
 
 **Voiceover:**
-> "The exact same single-file `data/badhop.rl` graph powers our `badhop` Python CLI and a 5-tool stdio MCP server so AI coding agents can audit live hosts and Docker bundles deterministically with zero API keys. Try **BadHop** offline today at the link below."
+> "The exact same single-file `data/badhop.rl` graph powers our `badhop` Python CLI, a 5-tool stdio MCP server, and `SKILL.md` so AI coding agents can audit live hosts and Docker bundles deterministically with zero API keys. Try **BadHop** offline today at the link below."

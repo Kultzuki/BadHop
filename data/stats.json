@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-08T15:22:56Z",
+  "generated_at": "2026-12-08T17:10:16Z",
   "active_cutoff_utc": "2026-12-08T00:00:00Z",
   "nodes": {
     "CACert": 6295,
@@ -66,9 +66,9 @@
     "firefox_preloaded_intermediates_total": 1851
   },
   "artifacts": {
-    "badhop_rl_bytes": 23941120,
-    "badhop_rl_mb": 22.83,
-    "badhop_graph_json_gz_bytes": 2693221,
+    "badhop_rl_bytes": 23949312,
+    "badhop_rl_mb": 22.84,
+    "badhop_graph_json_gz_bytes": 2693763,
     "badhop_graph_json_gz_mb": 2.57
   }
 }

@@ -17,6 +17,7 @@ interface Step1ResultCardProps {
   simDate: string;
   onSimDateChange: (date: string) => void;
   liveHostLabel: string | null;
+  disabled?: boolean;
 }
 
 const TIMELINE_OPTIONS = [
@@ -230,6 +231,7 @@ export function Step1ResultCard({
   simDate,
   onSimDateChange,
   liveHostLabel,
+  disabled = false,
 }: Step1ResultCardProps) {
   const [expandedStore, setExpandedStore] = useState<ClientProfile | null>(null);
   const verdict = getFriendlyVerdict(audit);
@@ -277,7 +279,7 @@ export function Step1ResultCard({
           : ShieldAlert;
 
   return (
-    <section className="editorial-card animate-stagger-1 rounded-2xl p-6 sm:p-7">
+    <section className="editorial-card animate-stagger-1 rounded-2xl p-4 sm:p-7">
       {/* Top Row: Step 1 Label + Date Switcher */}
       <div className="flex flex-col justify-between gap-4 border-b border-[var(--border-hairline)] pb-5 sm:flex-row sm:items-center">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -302,12 +304,12 @@ export function Step1ResultCard({
         </div>
 
         {/* Clean Check Date Segmented Control */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex min-w-0 flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-2.5">
           <span className="text-xs font-medium text-[var(--text-muted)]">Check Date:</span>
           <div
             role="group"
             aria-label="Check Date"
-            className="inline-flex rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5"
+            className="grid w-full grid-cols-3 rounded-xl border sm:inline-flex sm:w-auto border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5"
           >
             {TIMELINE_OPTIONS.map((opt) => {
               const active = simDate === opt.date;
@@ -315,8 +317,9 @@ export function Step1ResultCard({
                 <button
                   key={opt.date}
                   type="button"
+                  disabled={disabled}
                   onClick={() => onSimDateChange(opt.date)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
+                  className={`min-h-10 rounded-lg px-1.5 py-1.5 text-xs sm:px-3 font-medium transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                     active
                       ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'

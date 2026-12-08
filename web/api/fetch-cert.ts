@@ -323,6 +323,7 @@ function fetchTlsChainFromIp(publicIp: string, servername: string): Promise<stri
         host: publicIp,
         port: 443,
         servername,
+        ca: [],
         rejectUnauthorized: false,
         timeout: 5000,
       },

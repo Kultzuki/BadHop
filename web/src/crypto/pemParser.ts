@@ -30,7 +30,25 @@ const CURVE_MAP: Record<string, string> = {
   secp521r1: 'P-521',
 };
 
-const PEM_MARKER_RE = /-----(BEGIN|END) CERTIFICATE-----/g;
+const PEM_MARKER_RE = /-----(BEGIN|END) (TRUSTED )?CERTIFICATE-----/g;
+
+function stripTrustedCertAuxDer(derBytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+  if (derBytes.length < 2 || derBytes[0] !== 0x30) return derBytes;
+  const lengthByte = derBytes[1];
+  let total: number;
+  if (lengthByte < 0x80) {
+    total = 2 + lengthByte;
+  } else {
+    const numOctets = lengthByte & 0x7f;
+    if (numOctets === 0 || numOctets > 4 || 2 + numOctets > derBytes.length) return derBytes;
+    let contentLen = 0;
+    for (let i = 0; i < numOctets; i++) {
+      contentLen = (contentLen << 8) | derBytes[2 + i];
+    }
+    total = 2 + numOctets + contentLen;
+  }
+  return total <= derBytes.length ? derBytes.slice(0, total) : derBytes;
+}
 
 export function splitPemBlocksStrict(pemText: string): {
   blocks: string[];
@@ -41,19 +59,25 @@ export function splitPemBlocksStrict(pemText: string): {
   const blocks: string[] = [];
   const errors: string[] = [];
   let openStart: number | null = null;
+  let openTrusted = false;
   PEM_MARKER_RE.lastIndex = 0;
 
   let m: RegExpExecArray | null;
   while ((m = PEM_MARKER_RE.exec(normalized)) !== null) {
     const kind = m[1];
+    const isTrusted = Boolean(m[2]);
     if (kind === 'BEGIN') {
       if (openStart !== null) {
         errors.push('Truncated or unclosed PEM certificate block before next BEGIN');
       }
       openStart = m.index;
+      openTrusted = isTrusted;
     } else {
       if (openStart === null) {
         errors.push('Unexpected END CERTIFICATE marker without matching BEGIN');
+      } else if (isTrusted !== openTrusted) {
+        errors.push('Mismatched BEGIN/END PEM certificate markers');
+        openStart = null;
       } else {
         blocks.push(normalized.slice(openStart, m.index + m[0].length).trim());
         openStart = null;
@@ -186,7 +210,17 @@ export async function parsePemCertClient(
   pemStr: string,
   role: 'Leaf' | 'Intermediate' | 'Root' = 'Intermediate'
 ): Promise<ParsedClientCert> {
-  const cert = new x509.X509Certificate(pemStr);
+  let cert: x509.X509Certificate;
+  if (pemStr.includes('BEGIN TRUSTED CERTIFICATE')) {
+    const b64 = pemStr
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('-----'))
+      .join('');
+    cert = new x509.X509Certificate(stripTrustedCertAuxDer(base64ToUint8Array(b64)));
+  } else {
+    cert = new x509.X509Certificate(pemStr);
+  }
   const [sha256, spki_sha256, subject_dn_hash, issuer_dn_hash] = await Promise.all([
     sha256Hex(cert.rawData),
     sha256Hex(cert.publicKey.rawData),

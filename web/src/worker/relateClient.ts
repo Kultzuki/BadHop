@@ -100,6 +100,10 @@ export class RelateWorkerClient {
   }
 
   terminate() {
+    for (const [, req] of this.pending) {
+      req.reject(new Error('Relate Web Worker terminated'));
+    }
+    this.pending.clear();
     this.worker.terminate();
   }
 }

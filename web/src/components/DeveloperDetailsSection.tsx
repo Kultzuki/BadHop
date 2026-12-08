@@ -18,6 +18,7 @@ interface DeveloperDetailsSectionProps {
   topCaOwners: string[];
   onRunCypher: (query: string, params?: Record<string, unknown>) => Promise<CustomCypherResult>;
   isReady: boolean;
+  disabled?: boolean;
 }
 
 const PRESET_QUERIES = [
@@ -51,6 +52,7 @@ export function DeveloperDetailsSection({
   topCaOwners,
   onRunCypher,
   isReady,
+  disabled = false,
 }: DeveloperDetailsSectionProps) {
   const [open, setOpen] = useState(false);
   const [cypherInput, setCypherInput] = useState(PRESET_QUERIES[0].query);
@@ -68,6 +70,13 @@ export function DeveloperDetailsSection({
     try {
       const res = await onRunCypher(q);
       setCypherResult(res);
+    } catch (err) {
+      setCypherResult({
+        columns: [],
+        rows: [],
+        elapsed_ms: 0,
+        error: err instanceof Error ? err.message : String(err),
+      });
     } finally {
       setRunning(false);
     }
@@ -111,7 +120,7 @@ export function DeveloperDetailsSection({
       {open && (
         <div className="animate-fade-up space-y-6 border-t border-[var(--border-hairline)] px-6 py-6">
           {/* Technical Verdict Codes & What-If */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0 lg:grid-cols-2">
             <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/50 p-4">
               <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                 RFC 5280 &amp; Mode A / Mode B Verdict Codes
@@ -177,9 +186,10 @@ export function DeveloperDetailsSection({
                 <div className="mt-2.5 flex items-center gap-2">
                   <select
                     value={whatIfOwner}
+                    disabled={disabled}
                     onChange={(e) => onWhatIfOwnerChange(e.target.value)}
                     aria-label="What-If Custom CA Distrust"
-                    className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none"
+                    className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <option value="">None (Standard Trust Stores)</option>
                     {topCaOwners.map((owner) => (
@@ -256,7 +266,7 @@ export function DeveloperDetailsSection({
                 rows={3}
                 value={cypherInput}
                 onChange={(e) => setCypherInput(e.target.value)}
-                className="flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3 font-mono text-xs text-[var(--text-primary)] focus:outline-none"
+                className="min-w-0 flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3 font-mono text-xs text-[var(--text-primary)] focus:outline-none"
               />
               <button
                 type="button"

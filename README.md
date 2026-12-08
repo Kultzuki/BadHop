@@ -1,5 +1,7 @@
 # BadHop
 
+**One bad hop breaks HTTPS. Find it before your users do.**
+
 **Graph-native Web PKI trust-path analyzer on Relate by Neo4j (`relate-db` + `@relate/relate-wasm`)** — simulate the **Feb 23 & March 15, 2027 P-256 CA distrust cutoffs**, discover zero-reissuance cross-sign chain swaps, check DNS CAA migration readiness, and expose Docker/Linux CA-bundle blind spots **100% offline** in your browser, terminal, or AI agent.
 
 - **Repository:** https://github.com/Kultzuki/BadHop
@@ -12,16 +14,18 @@
 
 ### The problem
 In **early 2027**, major TLS root programs are retiring older ECDSA P-256 Certificate Authority keys:
-- **February 23, 2027 (Windows):** Microsoft removes **5 Windows-trusted P-256 root certificates** (across 4 keys).
-- **March 15, 2027 (Chrome & Edge):** Chrome/Edge distrust **all ECDSA P-256 CA keys** (roots and intermediates — **404 active TLS P-256 intermediates** across CCADB) with zero grandfathering. *(Website leaf P-256 keys remain allowed; only CA signing keys are distrusted.)*
+- **February 23, 2027 (Windows):** Microsoft removes **5 Windows-trusted P-256 root certificates** (across 4 distinct keys).
+- **March 15, 2027 (Chrome & Edge):** Chrome/Edge distrust **all ECDSA P-256 CA keys** (the **3 Chrome-trusted P-256 roots** plus **404 active unexpired TLS-capable P-256 intermediates** across CCADB) with zero grandfathering. *(Website leaf P-256 keys remain allowed; only CA signing keys are distrusted.)*
+
+**Why root-only checks fail (verified directly on `data/badhop.rl`):** **355 of 404 (87.9%)** active unexpired TLS-capable P-256 intermediates sit directly under a **non-P-256 parent CA** (296 under ECDSA P-384, 50 under RSA-2048, 6 under ECDSA P-521, and 3 under RSA-4096; only 48 sit under a P-256 parent). Any root-only or 3-root hash-set scanner misses **87.9%** of the March 15, 2027 blast radius.
 
 On top of 2027, operators face two recurring PKI blind spots that linear SSL checkers miss:
 1. **Firefox split-brain masking:** Firefox silently preloads **1,851 intermediates** via Remote Settings, hiding missing-intermediate server misconfigurations that break Chrome, Windows, Apple, and CLI clients.
 2. **Cross-owner compromised-SPKI leakage in containers:** When a CA key is compromised (such as the **Oct 2026 eMudhra weak-key incident**), browsers block it via OneCRL/CRLSet, but unpatched Linux/Docker `ca-certificates.crt` bundles can still trust sibling cross-signed certificates under another CA Owner (`Sectigo`) sharing the exact same public key (`SPKI`).
 
 ### Who benefits
-- **Platform, SRE, and Security Engineers** auditing public websites, internal staging certs, and Docker/Linux `ca-certificates.crt` bundles without uploading private PEMs to third-party web scanners.
-- **AI Coding Agents** (via the built-in offline `badhop mcp` stdio server) diagnosing TLS failures and recommending exact remediation steps deterministically.
+- **Platform, SRE, and Security Engineers** auditing public websites via the **Check Any Website** bar, or auditing private staging certs and Docker/Linux `ca-certificates.crt` bundles **100% offline** in a plain-English guided UI with an expandable **`Developer & Relate Graph Details`** drawer (full RFC 5280 / RFC 9525 codes and live Relate Cypher console).
+- **AI Coding Agents** (via [`SKILL.md`](SKILL.md) + the built-in offline `badhop mcp` stdio server) diagnosing TLS failures and recommending exact remediation steps deterministically.
 
 ### Which relationships matter
 Web PKI trust is not a straight line — it is a cyclic, multi-owner **Directed Multigraph** connected by shared Subject Public Key Info (`SPKI`) hashes:
@@ -34,7 +38,7 @@ Web PKI trust is not a straight line — it is a cyclic, multi-owner **Directed 
 
 ## How it uses Relate
 
-- **Mode:** **Single file** (`data/badhop.rl`, **22.83 MB**, via `relate-db`) + **Browser-local WASM** (`@relate/relate-wasm` hydrated from `web/public/data/badhop-graph.json.gz`, **2.57 MB**, inside a Dedicated Web Worker).
+- **Mode:** **Single file** (`data/badhop.rl`, **22.84 MB**, via `relate-db`) + **Browser-local WASM** (`@relate/relate-wasm` hydrated from `web/public/data/badhop-graph.json.gz`, **2.57 MB**, inside a Dedicated Web Worker).
 - **Why this mode:**
   - **Single-file persistence (`data/badhop.rl`)** is committed directly to this repository so judges, CLI users, and MCP agents can clone, inspect, and run openCypher queries against the real 6,295-CA graph immediately with **zero database server setup, zero API keys, and zero network calls**.
   - **Browser-local WASM (`@relate/relate-wasm`)** hydrates the exact same graph in ~1.3s inside a Dedicated Web Worker so users can audit private server certificates and Docker root bundles with **0 bytes uploaded** (verified by Playwright).
@@ -92,26 +96,33 @@ All persistent graph artifacts and real public PKI fixtures are committed direct
 
 | Path | Size | Purpose |
 | :--- | :---: | :--- |
-| [`data/badhop.rl`](data/badhop.rl) | **22.83 MB** | Persistent single-file **Relate** graph database (`relate-db`) powering the Python CLI, test suite, and stdio MCP server |
+| [`data/badhop.rl`](data/badhop.rl) | **22.84 MB** | Persistent single-file **Relate** graph database (`relate-db`) powering the Python CLI, test suite, and stdio MCP server |
 | [`web/public/data/badhop-graph.json.gz`](web/public/data/badhop-graph.json.gz) | **2.57 MB** | Compressed graph seed hydrated locally by `@relate/relate-wasm` in a Dedicated Web Worker |
 | [`data/stats.json`](data/stats.json) | 2 KB | Exact node/edge/incident verification counts from the latest build |
 | [`data/fixtures/`](data/fixtures/) | 6 files | 5 real public TLS chain fixtures + 1 real legacy container `ca-certificates.crt` bundle |
 | [`pipeline/build_badhop_db.py`](pipeline/build_badhop_db.py) | — | Reproducible pipeline that compiles live CCADB + Mozilla datasets into `data/badhop.rl` and the WASM seed |
 
 ### Inspect `data/badhop.rl` directly with Relate
+Reproduce the headline **355 of 404 (87.9%)** non-P-256-parent blast-radius finding directly against `data/badhop.rl`:
 ```python
 import relate
 
 db = relate.connect("data/badhop.rl", read_only=True)
 rows = db.execute("""
-    MATCH (c:CACert)-[:OWNED_BY]->(o:CAOwner)
-    WHERE c.record_type = 'Intermediate' AND c.is_p256_ca = true AND c.revoked = false
-    RETURN o.name AS ca_owner, count(c) AS p256_intermediates
-    ORDER BY p256_intermediates DESC
-    LIMIT 5
+    MATCH (c:CACert)
+    WHERE c.record_type = 'Intermediate'
+      AND c.is_p256_ca = true
+      AND c.revoked = false
+      AND c.not_after >= '2026-12-08T00:00:00Z'
+      AND ('serverAuth' IN c.ekus OR size(c.ekus) = 0)
+    OPTIONAL MATCH (c)-[:VERIFIED_SIGNED_BY]->(p:CACert)
+    WITH c, collect(DISTINCT p.is_p256_ca) AS parent_flags
+    RETURN
+      count(c) AS active_tls_p256,
+      count(CASE WHEN false IN parent_flags THEN 1 END) AS under_non_p256_parent
 """).fetchall()
-for r in rows:
-    print(dict(r))
+print([dict(r) for r in rows])
+# [{'active_tls_p256': 404, 'under_non_p256_parent': 355}]
 ```
 
 ---
@@ -156,18 +167,18 @@ Open `http://localhost:5173` — the app hydrates all 6,295 CAs into `@relate/re
 
 ### 3. Run the Full Verification Suites
 ```bash
-# 31/31 deterministic Python engine, RFC 5280, CLI, and MCP stdio protocol tests
+# 32/32 deterministic Python engine, RFC 5280, CLI, and MCP stdio protocol tests
 .venv/bin/pytest -v
 
-# Production Vite build (0 TypeScript errors) + 9/9 Playwright E2E & security tests
+# Production Vite build (0 TypeScript errors) + 10/10 Playwright E2E & security tests
 cd web && npm run build && npm run test:e2e
 ```
 
 ---
 
-## Agent-Native MCP Server (`badhop mcp`)
+## Agent-Native MCP Server (`badhop mcp`) & `SKILL.md`
 
-BadHop includes an offline stdio Model Context Protocol (MCP) server backed directly by `data/badhop.rl` so AI coding agents can audit TLS chains, inspect live hosts (with SSRF protection), and run read-only openCypher queries with zero API keys.
+BadHop includes an offline stdio Model Context Protocol (MCP) server backed directly by `data/badhop.rl` and a ready-to-use [`SKILL.md`](SKILL.md) teaching Claude Code, Cursor, Codex, and Antigravity agents how to audit TLS chains, inspect live hosts (with SSRF protection), check Docker `ca-certificates.crt` exposure, and run read-only openCypher queries with zero API keys.
 
 Paste [`mcp_config.json`](mcp_config.json) into your MCP client configuration (replacing `<PATH_TO_REPO>` with your local checkout path):
 
@@ -200,16 +211,17 @@ Paste [`mcp_config.json`](mcp_config.json) into your MCP client configuration (r
 | :--- | :--- | :--- |
 | **Mode A: 5-Client Simulation** | Tests only the local OS store; blind to Firefox Remote Settings preloading (`1,851` intermediates). | Simulates **Windows Schannel**, **Chrome/Edge**, **Firefox** (Remote Settings preload + OneCRL), **Apple**, and **Custom Container Bundles** strictly from the server-sent chain. |
 | **Mode B: 2-Verdict Remediation** | Reports "invalid" or blindly suggests chain swaps even when the direct issuer is blocked. | Strictly separates **`LEAF_REISSUANCE_MANDATORY`** (tainted direct issuer or AKI serial pinning) from **`CHAIN_SWAP_POSSIBLE`** (clean issuer with a verified non-P-256 cross-sign restoring all failing stores with zero regressions). |
-| **DNS CAA Migration Readiness** | Requires separate DNS and CA lookups. | Traverses `(:CAADomain)<-[:AUTHORIZED_FOR_CAA]-(:CAOwner)<-[:OWNED_BY]-(:CACert)` to find clean RSA/P-384 replacements matching applicable `issue`/`issuewild` records. |
+| **DNS CAA Migration Readiness (RFC 8659)** | Requires separate DNS and CA lookups. | Traverses `(:CAADomain)<-[:AUTHORIZED_FOR_CAA]-(:CAOwner)<-[:OWNED_BY]-(:CACert)` to surface **Candidate Clean Issuers** matching applicable `issue`/`issuewild` records. |
+| **RFC 5280 & RFC 9525 Verification** | Often skips Name Constraints, `keyCertSign`, or SAN checks on offline PEMs. | Enforces **RFC 9525** SAN hostname matching, **RFC 5280** Name Constraints, `pathLenConstraint`, `keyCertSign`, and §6.1 trust-anchor semantics offline in both Python and WASM. |
 | **Cross-Owner SPKI Leakage** | Checks one cert SHA-256 at a time; misses sibling cross-signs under other CA Owners. | Multi-hop `(:CACert)-[:HAS_SPKI]->(:SPKI)<-[:HAS_SPKI]-(:CACert)` traversal exposes cross-owner leakage (e.g. **Oct 2026 eMudhra ↔ Sectigo**) still trusted by Docker bundles. |
 | **Browser Privacy** | Uploads internal/staging certs to a remote server. | **100% offline in `@relate/relate-wasm`** inside a Dedicated Web Worker — Playwright-verified **0 outgoing HTTP requests** during private PEM audits. |
 
 ---
 
-## Relate Capabilities, Datasets & AI Disclosure
+## Relate Capabilities, Third-Party Tools & AI Disclosure
 
-- **Relate by Neo4j:** `relate-db` (`>=1.5.0`) persistent single-file graph database (`data/badhop.rl`) + `@relate/relate-wasm` in a Dedicated Web Worker.
-- **Public Datasets (Zero Mock Data):** [CCADB Data](https://github.com/crtsh/ccadb_data) (`AllCertificateRecordsCSVFormatV5`, yearly PEM archives, `AllCAAIdentifiersReportCSVV2`), [Mozilla Remote Settings Preloaded Intermediates](https://firefox.settings.services.mozilla.com/v1/buckets/security-state/collections/intermediates/records), and [Mozilla OneCRL Revocations](https://firefox.settings.services.mozilla.com/v1/buckets/security-state/collections/onecrl/records).
+- **Relate by Neo4j:** `relate-db` (`>=1.5.0`) persistent single-file graph database (`data/badhop.rl`) + `@relate/relate-wasm` in a Dedicated Web Worker; openCypher multi-hop path traversals (`*0..6`) and aggregations.
+- **Third-Party Tools & Public Datasets (Zero Mock Data):** Python `cryptography`, `rich`, official `mcp` Python SDK, `pytest`; React 19, TypeScript, Vite 6, Tailwind CSS 4, `@peculiar/x509`, `lucide-react`, Playwright; official public datasets from [CCADB Data](https://github.com/crtsh/ccadb_data) (`AllCertificateRecordsCSVFormatV5`, yearly PEM archives, `AllCAAIdentifiersReportCSVV2`), [Mozilla Remote Settings Preloaded Intermediates](https://firefox.settings.services.mozilla.com/v1/buckets/security-state/collections/intermediates/records), and [Mozilla OneCRL Revocations](https://firefox.settings.services.mozilla.com/v1/buckets/security-state/collections/onecrl/records).
 - **AI Assistance Disclosure:** **Google Antigravity** was used for AI-assisted software engineering, architecture refinement, and test authoring. **100% of BadHop's runtime execution is strictly deterministic** (cryptographic verification + openCypher graph traversals on real CCADB/Mozilla datasets) with zero LLMs or external API keys at runtime.
 
 ---

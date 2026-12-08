@@ -268,3 +268,35 @@ test('fetch-cert hardens sanitizeHostname, IPv6 SSRF ranges, and mixed-SAN CAA r
   expect(caa.caa_policy).toBe('restricted');
   expect(caa.caa_domains).toEqual(['letsencrypt.org']);
 });
+
+test.describe('phone layout', () => {
+  test.use({ viewport: { width: 320, height: 720 }, isMobile: true, hasTouch: true });
+
+  test('navigation, trust chain, and offline dialog fit a narrow phone', async ({ page }) => {
+    const expectNoPageOverflow = () => expect.poll(() => page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    )).toBeLessThanOrEqual(0);
+
+    await page.goto('/');
+    await expect(page.getByText('One bad hop breaks HTTPS. Find it before your users do.', { exact: true })).toBeVisible();
+    await expect(page.locator('main h2').first()).toBeVisible();
+    await expectNoPageOverflow();
+
+    const certificates = page.locator('[aria-label="Graph certificates"]');
+    await certificates.getByRole('button').first().tap();
+    await page.getByRole('button', { name: 'Close certificate details' }).tap();
+    await page.getByRole('button', { name: /Audit a Private Server \/ Docker File/i }).tap();
+    const dialog = page.getByRole('dialog', { name: 'Audit a Private Server or Docker File' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /Run Offline Audit/i })).toBeInViewport();
+    await dialog.getByRole('button', { name: 'Close offline audit modal' }).tap();
+
+    const nav = page.getByRole('navigation', { name: 'Primary Navigation' });
+    await nav.getByRole('button', { name: 'Worldwide Impact' }).tap();
+    await expect(page.getByRole('region', { name: 'Cross-signed authorities table' })).toBeVisible();
+    await expectNoPageOverflow();
+    await nav.getByRole('button', { name: 'How It Works' }).tap();
+    await expect(page.getByText('How HTTPS Trust Works — Without the Jargon')).toBeVisible();
+    await expectNoPageOverflow();
+  });
+});

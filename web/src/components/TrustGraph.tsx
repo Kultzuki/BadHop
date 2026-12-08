@@ -307,7 +307,7 @@ export function TrustGraph({
     if (!el || layout.positioned.length === 0) return;
     const rect = el.getBoundingClientRect();
     if (rect.width < 50 || rect.height < 50) return;
-    const padX = 56;
+    const padX = rect.width < 640 ? 16 : 56;
     const padY = 64;
     const contentW = Math.max(layout.bounds.maxX - layout.bounds.minX, NODE_W);
     const contentH = Math.max(layout.bounds.maxY - layout.bounds.minY, NODE_H);
@@ -316,7 +316,7 @@ export function TrustGraph({
       (rect.height - padY * 2) / contentH,
       1.04
     );
-    const clamped = Math.max(0.42, Math.min(scale, 1.05));
+    const clamped = Math.max(0.12, Math.min(scale, 1.05));
     const cx = (layout.bounds.minX + layout.bounds.maxX) / 2;
     const cy = (layout.bounds.minY + layout.bounds.maxY) / 2;
     setZoom(clamped);
@@ -339,21 +339,22 @@ export function TrustGraph({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout]);
 
-  const handleMouseDown = (e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest('[data-graph-node]')) return;
+  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!e.isPrimary || e.button !== 0 || (e.target as Element).closest('[data-graph-node]')) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
     setIsPanning(true);
     panStartRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
   };
 
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (!isPanning) return;
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
     setPan({
       x: panStartRef.current.panX + (e.clientX - panStartRef.current.x),
       y: panStartRef.current.panY + (e.clientY - panStartRef.current.y),
     });
   };
 
-  const handleMouseUp = () => setIsPanning(false);
+  const stopPanning = () => setIsPanning(false);
 
   const selectedPositioned = selectedNode
     ? layout.bySha.get(selectedNode.sha256) ?? null
@@ -398,19 +399,34 @@ export function TrustGraph({
         </div>
       </div>
 
+      <div aria-label="Graph certificates" className="flex flex-wrap gap-2 border-b border-[var(--border-hairline)] p-3 sm:hidden">
+        {layout.positioned.map(({ cert }) => (
+          <button
+            key={cert.sha256}
+            type="button"
+            aria-pressed={selectedNode?.sha256 === cert.sha256}
+            onClick={() => onSelectNode(cert)}
+            className="min-h-10 max-w-full break-words rounded-lg border border-[var(--border-hairline)] px-2 py-1 text-left text-xs aria-pressed:bg-[var(--bg-subtle)]"
+          >
+            {cert.display_name || cert.subject_cn}
+          </button>
+        ))}
+      </div>
+
       {/* Airy Interactive SVG Canvas */}
-      <div className="relative h-[370px] w-full overflow-hidden sm:h-[400px]">
+      <div className="relative h-[300px] w-full overflow-hidden sm:h-[400px]">
         <div
           ref={stageRef}
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-          onMouseLeave={handleMouseUp}
           className={`graph-dot-grid relative h-full w-full select-none ${
             isPanning ? 'cursor-grabbing' : 'cursor-grab'
           }`}
         >
-          <svg className="h-full w-full">
+          <svg
+            className="h-full w-full touch-none"
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onLostPointerCapture={stopPanning}
+          >
             <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>
               {/* Shared SPKI Connectors */}
               {layout.spkiPairs.map(({ a, b, spki }, idx) => {
@@ -675,7 +691,7 @@ export function TrustGraph({
             </button>
             <button
               type="button"
-              onClick={() => setZoom((z) => Math.max(0.4, z - 0.15))}
+              onClick={() => setZoom((z) => Math.max(0.12, z - 0.15))}
               className="rounded-lg p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
               aria-label="Zoom out"
             >

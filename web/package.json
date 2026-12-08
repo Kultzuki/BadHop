@@ -8,13 +8,13 @@
     "dev": "node scripts/copy-assets.mjs && vite",
     "build": "node scripts/copy-assets.mjs && tsc -b && vite build",
     "preview": "vite preview",
-    "test:e2e": "playwright test"
+    "test:e2e": "npm run build && playwright test"
   },
   "dependencies": {
     "@peculiar/asn1-schema": "^2.11.1",
     "@peculiar/asn1-x509": "^2.11.1",
     "@peculiar/x509": "^1.14.2",
-    "@relate/relate-wasm": "latest",
+    "@relate/relate-wasm": "1.5.0",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"

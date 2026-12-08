@@ -29,8 +29,8 @@ export function HeaderBar({
   onToggleDarkMode,
 }: HeaderBarProps) {
   return (
-    <header className="sticky top-0 z-30 h-[60px] border-b border-[var(--border-hairline)] bg-[var(--bg-card)]/90 backdrop-blur-md">
-      <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-4 px-5 sm:px-6">
+    <header className="sticky top-0 z-30 lg:h-[60px] border-b border-[var(--border-hairline)] bg-[var(--bg-card)]/90 backdrop-blur-md">
+      <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-3 py-2 sm:px-6 lg:flex lg:h-full lg:justify-between lg:gap-4 lg:py-0">
         {/* Left: Minimal geometric mark + BadHop wordmark */}
         <button
           type="button"
@@ -78,7 +78,7 @@ export function HeaderBar({
         {/* Center: Clean 3-item editorial navigation */}
         <nav
           aria-label="Primary Navigation"
-          className="flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1"
+          className="col-span-2 row-start-2 grid w-full grid-cols-3 items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1 lg:flex lg:w-auto"
         >
           {NAV_ITEMS.map((item) => {
             const active = activeView === item.id;
@@ -86,8 +86,9 @@ export function HeaderBar({
               <button
                 key={item.id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => onChangeView(item.id)}
-                className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-all duration-200 ${
+                className={`min-h-10 rounded-full px-1 py-1.5 text-xs sm:px-3.5 sm:text-[13px] lg:min-h-0 font-medium transition-all duration-200 ${
                   active
                     ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -100,7 +101,7 @@ export function HeaderBar({
         </nav>
 
         {/* Right: Subtle Engine Status Pill + Compact Light/Dark Switch */}
-        <div className="flex items-center gap-2">
+        <div className="col-start-2 row-start-1 flex items-center justify-end gap-2">
           {error ? (
             <div className="flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
               <AlertCircle className="h-3.5 w-3.5" />

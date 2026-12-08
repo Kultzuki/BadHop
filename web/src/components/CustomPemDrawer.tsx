@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, FileUp, Lock, Play, X } from 'lucide-react';
 import { copyToClipboard } from '../utils/clipboard';
 
@@ -37,15 +37,17 @@ export function CustomPemDrawer({
   const [draftHostname, setDraftHostname] = useState(hostname);
   const [draftCaaInput, setDraftCaaInput] = useState(caaInput);
   const [copiedCmd, setCopiedCmd] = useState(false);
+  const prevOpenRef = useRef(false);
 
   useEffect(() => {
-    if (open) {
+    if (open && !prevOpenRef.current) {
       setDraftChainPem(chainPem);
       setDraftCustomBundlePem(customBundlePem);
       setDraftHostname(hostname);
       setDraftCaaInput(caaInput);
       setCopiedCmd(false);
     }
+    prevOpenRef.current = open;
   }, [open, chainPem, customBundlePem, hostname, caaInput]);
 
   if (!open) return null;
@@ -70,17 +72,17 @@ export function CustomPemDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-2 sm:p-4 backdrop-blur-sm">
       <div className="absolute inset-0" onClick={onClose} aria-hidden="true" />
-      <div className="animate-fade-up relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-labelledby="offline-audit-title" className="animate-fade-up relative z-10 flex max-h-[calc(100dvh-1rem)] sm:max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] shadow-2xl">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-[var(--border-hairline)] px-6 py-5">
+        <div className="flex items-start justify-between gap-4 border-b border-[var(--border-hairline)] px-4 py-4 sm:px-6 sm:py-5">
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
               <Lock className="h-3 w-3" />
               100% Offline · 0 bytes uploaded
             </div>
-            <h2 className="mt-2 font-display text-xl font-bold text-[var(--text-primary)]">
+            <h2 id="offline-audit-title" className="mt-2 font-display text-xl font-bold text-[var(--text-primary)]">
               Audit a Private Server or Docker File
             </h2>
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
@@ -99,7 +101,7 @@ export function CustomPemDrawer({
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
           {/* Optional Hostname + CAA */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
@@ -208,7 +210,7 @@ export function CustomPemDrawer({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-3 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 px-6 py-4">
+        <div className="flex items-center justify-between gap-3 border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 px-4 py-3 sm:px-6 sm:py-4">
           <button
             type="button"
             onClick={onClose}

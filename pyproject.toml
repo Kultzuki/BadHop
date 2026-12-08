@@ -20,3 +20,6 @@ badhop = "cli.badhop_cli:main"
 
 [tool.setuptools.packages.find]
 include = ["cli*"]
+
+[tool.setuptools.data-files]
+"share/badhop" = ["data/badhop.rl"]

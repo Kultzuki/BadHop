@@ -170,22 +170,45 @@ function simDateIso(simDate: string): string {
   return d.toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
+function normalizeDnsName(name: string): string {
+  const s = name.trim().replace(/\.+$/, '').toLowerCase();
+  if (!s) return '';
+  let prefix = '';
+  let rest = s;
+  if (rest.startsWith('*.')) {
+    prefix = '*.';
+    rest = rest.slice(2);
+  } else if (rest.startsWith('.')) {
+    prefix = '.';
+    rest = rest.slice(1);
+  }
+  if (rest && /[^\x00-\x7f]/.test(rest)) {
+    try {
+      rest = new URL(`http://${rest}`).hostname.toLowerCase();
+    } catch {
+      // Keep lowercased input if URL/IDNA parsing fails
+    }
+  }
+  return prefix + rest;
+}
+
 function hostnameMatchesLeafSan(
   hostname: string,
   sanDns: string[],
   sanIps: string[] = []
 ): boolean {
-  const h = hostname.trim().replace(/\.+$/, '').toLowerCase();
-  if (!h) return true;
+  const rawHost = hostname.trim().replace(/\.+$/, '').toLowerCase();
+  if (!rawHost) return true;
   // IP literal check
-  const isIpLike = /^(\d{1,3}\.){3}\d{1,3}$/.test(h) || h.includes(':');
+  const isIpLike = /^(\d{1,3}\.){3}\d{1,3}$/.test(rawHost) || rawHost.includes(':');
   if (isIpLike) {
-    const parseIp = h.includes(':') ? parseIpv6ToBigInt : parseIpv4ToBigInt;
-    const address = parseIp(h);
+    const parseIp = rawHost.includes(':') ? parseIpv6ToBigInt : parseIpv4ToBigInt;
+    const address = parseIp(rawHost);
     return address !== null && sanIps.some((ip) => parseIp(ip) === address);
   }
+  const h = normalizeDnsName(rawHost);
   for (const rawPattern of sanDns) {
-    const p = rawPattern.trim().replace(/\.+$/, '').toLowerCase();
+    const p = normalizeDnsName(rawPattern);
     if (!p) continue;
     if (h === p) return true;
     if (p.startsWith('*.')) {
@@ -265,8 +288,8 @@ function ipMatchesConstraint(ipStr: string, cidrStr: string): boolean {
 }
 
 function dnsMatchesConstraint(hostname: string, constraint: string): boolean {
-  const host = hostname.trim().toLowerCase().replace(/\.+$/, '');
-  const cons = constraint.trim().toLowerCase().replace(/\.+$/, '');
+  const host = normalizeDnsName(hostname);
+  const cons = normalizeDnsName(constraint);
   if (!host || !cons) return false;
   if (cons.startsWith('.')) {
     return host.endsWith(cons) && host.length > cons.length;
@@ -275,8 +298,8 @@ function dnsMatchesConstraint(hostname: string, constraint: string): boolean {
 }
 
 function dnsSanPermittedByConstraint(sanDns: string, constraint: string): boolean {
-  const san = sanDns.trim().toLowerCase().replace(/\.+$/, '');
-  const cons = constraint.trim().toLowerCase().replace(/\.+$/, '');
+  const san = normalizeDnsName(sanDns);
+  const cons = normalizeDnsName(constraint);
   if (!san || !cons) return false;
   if (!san.startsWith('*.')) return dnsMatchesConstraint(san, cons);
   const base = san.slice(2);
@@ -288,8 +311,8 @@ function dnsSanPermittedByConstraint(sanDns: string, constraint: string): boolea
 }
 
 function dnsSanExcludedByConstraint(sanDns: string, constraint: string): boolean {
-  const san = sanDns.trim().toLowerCase().replace(/\.+$/, '');
-  const cons = constraint.trim().toLowerCase().replace(/\.+$/, '');
+  const san = normalizeDnsName(sanDns);
+  const cons = normalizeDnsName(constraint);
   if (!san || !cons) return false;
   if (!san.startsWith('*.')) return dnsMatchesConstraint(san, cons);
   const base = san.slice(2);
@@ -689,7 +712,13 @@ function checkWhatIf(
       ...(rule.ca_owners ?? []),
       ...(rule.ca_owner ? [rule.ca_owner] : []),
     ].map((o) => o.toLowerCase());
-    if (owners.some((o) => o && (owner === o || owner.includes(o)))) {
+    if (
+      owners.some(
+        (o) =>
+          o &&
+          (owner === o || (owner.startsWith(o) && ' ,.-('.includes(owner.charAt(o.length))))
+      )
+    ) {
       return `What-If custom distrust triggered for CA Owner '${node.ca_owner}'.`;
     }
     if (rule.spki_sha256 && spki === rule.spki_sha256.toLowerCase()) {
@@ -811,7 +840,9 @@ function validatePath(
   customRootShas: Set<string> | null,
   strictLeafExpiry: boolean | null = null
 ): PathValidationResult {
-  if (path.length < 2) {
+  const isStandaloneRoot =
+    path.length === 1 && path[0]?.record_type === 'Root' && Boolean(path[0]?.is_ca);
+  if (path.length < 2 && !isStandaloneRoot) {
     return {
       valid: false,
       failing_hop_index: 0,
@@ -1672,18 +1703,22 @@ async function runAudit(params: {
           }
         }
       }
-      // Direct CCADB CA cert audit against custom_bundle (e.g., Fixture 3 eMudhra + Docker bundle!)
-      if (directIssuersSent.length === 0 && leafMeta.is_ca && leafMeta.in_ccadb) {
-        const allowedWithLeaf = [...sentShas, leafMeta.sha256];
-        for (const rp of queryRelatePathsFromSha(
-          leafMeta.sha256,
-          allowedWithLeaf,
-          false,
-          cypherLog,
-          'Mode A (Custom Container Bundle Path)'
-        )) {
-          if (rp.length >= 2 && customRootShas.has(rp[rp.length - 1].sha256)) {
-            candidatePaths.push({ path: [leafMeta, ...rp.slice(1)], usedPreload: false });
+      // Direct CCADB CA cert or standalone root audit against custom_bundle (e.g., Fixture 3 eMudhra + Docker bundle!)
+      if (directIssuersSent.length === 0 && leafMeta.is_ca) {
+        if (customRootShas.has(leafMeta.sha256)) {
+          candidatePaths.push({ path: [leafMeta], usedPreload: false });
+        } else if (leafMeta.in_ccadb) {
+          const allowedWithLeaf = [...sentShas, leafMeta.sha256];
+          for (const rp of queryRelatePathsFromSha(
+            leafMeta.sha256,
+            allowedWithLeaf,
+            false,
+            cypherLog,
+            'Mode A (Custom Container Bundle Path)'
+          )) {
+            if (rp.length >= 2 && customRootShas.has(rp[rp.length - 1].sha256)) {
+              candidatePaths.push({ path: [leafMeta, ...rp.slice(1)], usedPreload: false });
+            }
           }
         }
       }
@@ -1729,26 +1764,31 @@ async function runAudit(params: {
         }
       }
 
-      // Direct CCADB CA cert audit (e.g., Fixture 3 eMudhra)
-      if (directIssuersSent.length === 0 && leafMeta.is_ca && leafMeta.in_ccadb) {
-        const allowedWithLeaf = [...sentShas, leafMeta.sha256];
-        const shouldLog =
-          (allowPreload && !loggedFirefoxModeA) || (!allowPreload && !loggedStrictModeA);
-        const rps = queryRelatePathsFromSha(
-          leafMeta.sha256,
-          allowedWithLeaf,
-          allowPreload,
-          shouldLog ? cypherLog : undefined,
-          allowPreload ? 'Mode A (Firefox Direct CA Audit)' : 'Mode A (Strict Direct CA Audit)'
-        );
-        if (shouldLog) {
-          if (allowPreload) loggedFirefoxModeA = true;
-          else loggedStrictModeA = true;
+      // Direct CCADB CA cert or standalone root audit (e.g., Fixture 3 eMudhra or pasted root)
+      if (directIssuersSent.length === 0 && leafMeta.is_ca) {
+        if (leafMeta.record_type === 'Root') {
+          candidatePaths.push({ path: [leafMeta], usedPreload: false });
         }
-        for (const rp of rps) {
-          if (rp.length >= 2) {
-            const usedPre = rp.slice(1, -1).some((n) => !allowedWithLeaf.includes(n.sha256));
-            candidatePaths.push({ path: [leafMeta, ...rp.slice(1)], usedPreload: usedPre });
+        if (leafMeta.in_ccadb) {
+          const allowedWithLeaf = [...sentShas, leafMeta.sha256];
+          const shouldLog =
+            (allowPreload && !loggedFirefoxModeA) || (!allowPreload && !loggedStrictModeA);
+          const rps = queryRelatePathsFromSha(
+            leafMeta.sha256,
+            allowedWithLeaf,
+            allowPreload,
+            shouldLog ? cypherLog : undefined,
+            allowPreload ? 'Mode A (Firefox Direct CA Audit)' : 'Mode A (Strict Direct CA Audit)'
+          );
+          if (shouldLog) {
+            if (allowPreload) loggedFirefoxModeA = true;
+            else loggedStrictModeA = true;
+          }
+          for (const rp of rps) {
+            if (rp.length >= 2) {
+              const usedPre = rp.slice(1, -1).some((n) => !allowedWithLeaf.includes(n.sha256));
+              candidatePaths.push({ path: [leafMeta, ...rp.slice(1)], usedPreload: usedPre });
+            }
           }
         }
       }
@@ -2158,12 +2198,17 @@ async function runModeBRemediation(args: {
     };
   }
 
-  // Case 2: Direct issuer I_1 itself violates policy/validity
+  // Case 2: Direct issuer I_1 itself violates policy/validity or uses P-256
   const taintReasons: string[] = [];
   if (simMs > parseIsoUtcMs(directIssuer.not_after)) {
     taintReasons.push(`direct issuer '${directIssuer.display_name}' is expired (${directIssuer.not_after})`);
   } else if (simMs < parseIsoUtcMs(directIssuer.not_before)) {
     taintReasons.push(`direct issuer '${directIssuer.display_name}' is not yet valid (${directIssuer.not_before})`);
+  }
+  if (directIssuer.is_p256_ca) {
+    taintReasons.push(
+      `direct issuer '${directIssuer.display_name}' uses an ECDSA P-256 CA key (distrusted by Chrome/Edge starting ${CHROME_P256_CA_DISTRUST_DATE}; cross-signing cannot remediate a P-256 direct issuer)`
+    );
   }
   for (const st of failingStores) {
     const gate = checkCaPolicyGate(directIssuer, false, st, simYmd);
@@ -2187,7 +2232,7 @@ async function runModeBRemediation(args: {
   const altRes = execCypher(
     `MATCH (s:SPKI {spki_sha256: $i1_spki})<-[:HAS_SPKI]-(alt:CACert)
 WHERE alt.subject_dn_hash = $i1_subject_dn_hash
-MATCH p = (alt)-[:VERIFIED_SIGNED_BY*0..5]->(r:CACert)
+MATCH p = (alt)-[:VERIFIED_SIGNED_BY*0..6]->(r:CACert)
 WHERE r.record_type = 'Root'
 WITH alt, nodes(p) AS ns, [n IN nodes(p) | n.spki_sha256] AS spkis
 WHERE ALL(i IN range(0, size(spkis) - 1)
@@ -2593,19 +2638,48 @@ function simulateCaKillSwitch(caOwner: string): CaKillSwitchResult {
 // Custom Cypher Runner (Live Cypher Explorer)
 // ---------------------------------------------------------------------------
 
+const CYPHER_LITERAL_OR_COMMENT_RE =
+  /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'([^'\\]|\\.)*'|"([^"\\]|\\.)*"|`([^`]|``)*`/g;
+
+const WRITE_CYPHER_RE =
+  /\b(CREATE|MERGE|DELETE|DETACH|SET|REMOVE|DROP|ALTER|INSERT|FOREACH|LOAD\s+CSV)\b/i;
+
 function runCustomCypher(query: string, paramsJson: string | null): CustomCypherResult {
   if (!db) {
     return { columns: [], rows: [], elapsed_ms: 0, error: 'Relate WASM is not ready yet.' };
   }
-  const raw = db.execute(query, paramsJson && paramsJson.trim() ? paramsJson : null);
-  const env = JSON.parse(raw) as WireEnvelope;
-  return {
-    columns: env.columns ?? [],
-    rows: env.rows ?? [],
-    elapsed_ms: Number((env.elapsed_ms ?? 0).toFixed(2)),
-    error: env.error ?? null,
-    stats: env.stats,
-  };
+  const cleaned = query.trim();
+  if (!cleaned) {
+    return { columns: [], rows: [], elapsed_ms: 0, error: 'Empty Cypher query.' };
+  }
+  const stripped = cleaned.replace(CYPHER_LITERAL_OR_COMMENT_RE, ' ');
+  if (WRITE_CYPHER_RE.test(stripped)) {
+    return {
+      columns: [],
+      rows: [],
+      elapsed_ms: 0,
+      error:
+        'Read-only Cypher only: mutating clauses (CREATE, MERGE, DELETE, SET, REMOVE, DROP, etc.) are not permitted.',
+    };
+  }
+  try {
+    const raw = db.execute(cleaned, paramsJson && paramsJson.trim() ? paramsJson : null);
+    const env = JSON.parse(raw) as WireEnvelope;
+    return {
+      columns: env.columns ?? [],
+      rows: env.rows ?? [],
+      elapsed_ms: Number((env.elapsed_ms ?? 0).toFixed(2)),
+      error: env.error ?? null,
+      stats: env.stats,
+    };
+  } catch (err) {
+    return {
+      columns: [],
+      rows: [],
+      elapsed_ms: 0,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
 }
 
 // ---------------------------------------------------------------------------

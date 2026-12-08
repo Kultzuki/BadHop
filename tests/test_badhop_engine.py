@@ -1103,3 +1103,65 @@ def test_cli_parse_host_port_and_openssl_flag_rejection() -> None:
 
     assert _fetch_chain_via_openssl("-proxy", 443, 1.0) == []
 
+
+def test_audit_bug_regressions(engine: BadHopEngine, legacy_bundle_pem: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Regressions for audit findings #1, #2, #3, #4, #5, #6, #14, #16, #23."""
+    from cli.badhop_cli import main
+    from cli.badhop_engine import (
+        _check_what_if,
+        hostname_matches_leaf_san,
+        split_pem_blocks,
+        split_pem_blocks_strict,
+    )
+    from cli.badhop_mcp import WRITE_CYPHER_RE, _strip_cypher_literals
+
+    # #2: Chrome distrust_after populated from ChromeTLSServerAuthenticationCSV
+    row = engine.db.execute(
+        "MATCH (c:CACert) WHERE c.chrome_distrust_after IS NOT NULL RETURN count(c) AS n"
+    ).fetchone()
+    assert int(row["n"]) > 0
+
+    # #3: Pasting a trusted root alone (GTS Root R4 / ISRG Root X1) PASSES all 4 browser stores
+    bundle_blocks = split_pem_blocks(legacy_bundle_pem)
+    gts_r4_pem = bundle_blocks[2]
+    isrg_x1_pem = bundle_blocks[5]
+    for root_pem in (gts_r4_pem, isrg_x1_pem):
+        res_root = engine.audit_chain(leaf_pem=root_pem, sim_date="2026-12-08")
+        assert res_root["overall_verdict"] == "PASS"
+        for st in ("chrome_edge", "windows_schannel", "firefox", "apple"):
+            assert res_root["stores"][st]["verdict"] == "PASS"
+
+    # #4: Unknown cert_sha256 in audit_compromised_spki returns empty result (not eMudhra fallback)
+    res_unknown = engine.audit_compromised_spki(cert_sha256="00" * 32)
+    assert res_unknown["found"] is False
+    assert res_unknown["total_cross_owner_compromised_spkis"] == 0
+    assert res_unknown["leaked_spkis"] == []
+
+    # #5: BADHOP_DB_PATH env var is honored when --db is not passed
+    missing_db = tmp_path / "nonexistent_env.rl"
+    monkeypatch.setenv("BADHOP_DB_PATH", str(missing_db))
+    assert main(["blast-radius", "--json"]) == 1
+    monkeypatch.delenv("BADHOP_DB_PATH", raising=False)
+
+    # #6: Mixed-quote Cypher write-filter bypass is blocked
+    bypass = "MATCH (n) WHERE n.x = \"a'b\" CREATE (m:Fake) SET m.y = 'c' RETURN m"
+    assert WRITE_CYPHER_RE.search(_strip_cypher_literals(bypass)) is not None
+
+    # #14: IDNA normalization in hostname_matches_leaf_san
+    assert hostname_matches_leaf_san("bücher.example", ["xn--bcher-kva.example"]) is True
+    assert hostname_matches_leaf_san("sub.bücher.example", ["*.xn--bcher-kva.example"]) is True
+
+    # #16: BEGIN TRUSTED CERTIFICATE PEM blocks are parsed cleanly
+    trusted_pem = gts_r4_pem.replace("BEGIN CERTIFICATE", "BEGIN TRUSTED CERTIFICATE").replace(
+        "END CERTIFICATE", "END TRUSTED CERTIFICATE"
+    )
+    t_blocks, t_errs = split_pem_blocks_strict(trusted_pem)
+    assert len(t_blocks) == 1 and not t_errs
+    assert parse_pem_cert(t_blocks[0], role="Root").meta["sha256"] == parse_pem_cert(gts_r4_pem, role="Root").meta["sha256"]
+
+    # #23: What-If owner matching does not false-positive on substring ("Trust" vs Entrust/Trustwave/IdenTrust)
+    for unrelated in ("Entrust", "Trustwave", "IdenTrust"):
+        assert _check_what_if({"record_type": "Root", "is_ca": True, "ca_owner": unrelated}, "2026-12-08", [{"ca_owner": "Trust"}]) is None
+    assert _check_what_if({"record_type": "Root", "is_ca": True, "ca_owner": "Google Trust Services LLC"}, "2026-12-08", [{"ca_owner": "Google Trust Services"}]) is not None
+
+

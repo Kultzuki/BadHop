@@ -55,6 +55,15 @@ CAA_CSV_URL = "https://ccadb.my.salesforce-sites.com/ccadb/AllCAAIdentifiersRepo
 MOZILLA_INCLUDED_URL = (
     "https://ccadb.my.salesforce-sites.com/mozilla/IncludedCACertificateReportPEMCSV"
 )
+CHROME_TLS_CSV_URL = (
+    "https://ccadb.my.salesforce-sites.com/ccadb/Report?Name=ChromeTLSServerAuthenticationCSV"
+)
+MICROSOFT_TLS_CSV_URL = (
+    "https://ccadb.my.salesforce-sites.com/ccadb/Report?Name=MicrosoftTLSServerAuthenticationCSV"
+)
+MOZILLA_TLS_CSV_URL = (
+    "https://ccadb.my.salesforce-sites.com/ccadb/Report?Name=MozillaTLSServerAuthenticationCSV"
+)
 MOZILLA_INTERMEDIATES_URL = (
     "https://firefox.settings.services.mozilla.com/v1/buckets/security-state"
     "/collections/intermediates/records"
@@ -137,11 +146,17 @@ def ensure_datasets(refresh: bool = False) -> dict[str, Path]:
 
     caa_path = CACHE_DIR / "AllCAAIdentifiersReportCSVV2.csv"
     moz_inc_path = CACHE_DIR / "mozilla_included.csv"
+    chrome_tls_path = CACHE_DIR / "chrome_tls.csv"
+    ms_tls_path = CACHE_DIR / "microsoft_tls.csv"
+    moz_tls_path = CACHE_DIR / "mozilla_tls.csv"
     moz_int_path = CACHE_DIR / "mozilla_intermediates.json"
     moz_onecrl_path = CACHE_DIR / "mozilla_onecrl.json"
 
     download_file(CAA_CSV_URL, caa_path, refresh=refresh)
     download_file(MOZILLA_INCLUDED_URL, moz_inc_path, refresh=refresh)
+    download_file(CHROME_TLS_CSV_URL, chrome_tls_path, refresh=refresh)
+    download_file(MICROSOFT_TLS_CSV_URL, ms_tls_path, refresh=refresh)
+    download_file(MOZILLA_TLS_CSV_URL, moz_tls_path, refresh=refresh)
     download_file(MOZILLA_INTERMEDIATES_URL, moz_int_path, refresh=refresh)
     download_file(MOZILLA_ONECRL_URL, moz_onecrl_path, refresh=refresh)
 
@@ -150,6 +165,9 @@ def ensure_datasets(refresh: bool = False) -> dict[str, Path]:
         "pem_dir": REPO_DIR / "cmd" / "ski_spki" / "data",
         "caa": caa_path,
         "mozilla_included": moz_inc_path,
+        "chrome_tls": chrome_tls_path,
+        "microsoft_tls": ms_tls_path,
+        "mozilla_tls": moz_tls_path,
         "mozilla_intermediates": moz_int_path,
         "mozilla_onecrl": moz_onecrl_path,
     }
@@ -215,14 +233,72 @@ def load_mozilla_onecrl(
     return issuer_serial_set, subject_spki_set, emudhra_spkis, emudhra_iss_ser
 
 
-def load_mozilla_distrust_dates(path: Path) -> dict[str, str]:
+def _normalize_csv_date(raw: str) -> str | None:
+    """Normalize CCADB date strings (YYYY.MM.DD, YYYY-MM-DD, M/D/YYYY) to YYYY-MM-DD."""
+    s = raw.strip()
+    if not s:
+        return None
+    s_dash = s.replace(".", "-")
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(s_dash, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return None
+
+
+def load_mozilla_distrust_dates(
+    path: Path,
+    mozilla_tls_path: Path | None = None,
+) -> dict[str, str]:
     distrust: dict[str, str] = {}
+    for p in (path, mozilla_tls_path):
+        if not p or not p.exists():
+            continue
+        with p.open(newline="", encoding="utf-8-sig") as f:
+            for row in csv.DictReader(f):
+                dt = _normalize_csv_date(row.get("Distrust for TLS After Date") or "")
+                sha = (row.get("SHA-256 Fingerprint") or "").strip().lower()
+                if dt and sha and sha not in distrust:
+                    distrust[sha] = dt
+    return distrust
+
+
+def load_chrome_distrust_dates(path: Path) -> dict[str, str]:
+    """Load Chrome Root Store sct_not_after_sec constraints from ChromeTLSServerAuthenticationCSV."""
+    distrust: dict[str, str] = {}
+    if not path.exists():
+        return distrust
     with path.open(newline="", encoding="utf-8-sig") as f:
         for row in csv.DictReader(f):
-            dt = (row.get("Distrust for TLS After Date") or "").strip()
             sha = (row.get("SHA-256 Fingerprint") or "").strip().lower()
-            if dt and sha:
-                distrust[sha] = dt.replace(".", "-")
+            raw_sec = (row.get("sct_not_after_sec") or "").strip()
+            if sha and raw_sec:
+                try:
+                    dt = datetime.fromtimestamp(int(raw_sec), tz=timezone.utc).strftime("%Y-%m-%d")
+                    distrust[sha] = dt
+                except (ValueError, OverflowError, OSError):
+                    pass
+    return distrust
+
+
+def load_microsoft_distrust_dates(path: Path) -> dict[str, str]:
+    """Load Microsoft TLS distrust/NotBefore dates from MicrosoftTLSServerAuthenticationCSV."""
+    distrust: dict[str, str] = {}
+    if not path.exists():
+        return distrust
+    with path.open(newline="", encoding="utf-8-sig") as f:
+        for row in csv.DictReader(f):
+            sha = (row.get("SHA-256 Fingerprint") or "").strip().lower()
+            if not sha:
+                continue
+            dis_dt = _normalize_csv_date(row.get("Microsoft Disabled Date") or "")
+            nb_dt = _normalize_csv_date(row.get("Microsoft Not Before Date") or "")
+            nb_ekus = (row.get("Microsoft Not Before EKU List") or "").strip()
+            if dis_dt:
+                distrust[sha] = dis_dt
+            elif nb_dt and (not nb_ekus or "Server Authentication" in nb_ekus):
+                distrust[sha] = nb_dt
     return distrust
 
 
@@ -351,8 +427,12 @@ def parse_certificates(
     emudhra_onecrl_spkis: set[str],
     emudhra_onecrl_iss_ser: set[tuple[str, int]],
     mozilla_distrust_dates: dict[str, str],
+    chrome_distrust_dates: dict[str, str] | None = None,
+    ms_distrust_dates: dict[str, str] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, x509.Certificate]]:
     """Parse real DER bytes for all active, unexpired, and recently revoked CAs."""
+    chrome_distrust_dates = chrome_distrust_dates or {}
+    ms_distrust_dates = ms_distrust_dates or {}
     # Deduplicate V5 rows by SHA-256 fingerprint (keep richest row if duplicated)
     rows_by_sha: dict[str, dict[str, str]] = {}
     with v5_path.open(newline="", encoding="utf-8-sig") as f:
@@ -428,7 +508,8 @@ def parse_certificates(
         rev_status_csv = (row.get("Revocation Status") or "").strip()
         revoked_global = rev_status_csv in ("Revoked", "Parent Cert Revoked")
         chrome_revoked = (row.get("Chrome Status") or "").strip() == "Blocked"
-        windows_revoked = (row.get("Microsoft Status") or "").strip() == "Disabled"
+        ms_status_csv = (row.get("Microsoft Status") or "").strip()
+        windows_revoked = ms_status_csv in ("Disabled", "NotBefore")
         apple_revoked = (row.get("Apple Status") or "").strip() == "Blocked"
         # Do NOT conflate Mozilla-only OneCRL revocations into global revocation
         revoked = revoked_global
@@ -436,6 +517,8 @@ def parse_certificates(
             revocation_reason: str | None = rev_status_csv
         elif in_mozilla_onecrl:
             revocation_reason = "Mozilla OneCRL"
+        elif ms_status_csv == "NotBefore":
+            revocation_reason = "Microsoft NotBefore"
         else:
             revocation_reason = None
 
@@ -587,15 +670,18 @@ def parse_certificates(
             except (x509.ExtensionNotFound, ValueError):
                 pass
 
-        # Distrust dates
-        chrome_distrust_after = parse_optional_date(
-            row, ("Chrome Distrust After", "Chrome SCTNotAfter")
-        )
+        # Distrust dates (from store-specific CCADB TLS reports + V5 fallback;
+        # note: Apple publishes Blocked/Removed statuses rather than a distrust-date column in CCADB)
+        chrome_distrust_after = chrome_distrust_dates.get(
+            computed_sha256
+        ) or parse_optional_date(row, ("Chrome Distrust After", "Chrome SCTNotAfter"))
         mozilla_distrust_after = mozilla_distrust_dates.get(
             computed_sha256
         ) or parse_optional_date(row, ("Distrust for TLS After Date", "Mozilla Distrust After"))
         apple_distrust_after = parse_optional_date(row, ("Apple Distrust After",))
-        ms_distrust_after = parse_optional_date(row, ("Microsoft Distrust After",))
+        ms_distrust_after = ms_distrust_dates.get(
+            computed_sha256
+        ) or parse_optional_date(row, ("Microsoft Distrust After",))
 
         # Compact base64 DER SPKI only for Firefox-preloaded intermediates (zero raw PEM blobs)
         spki_der_b64 = (
@@ -780,10 +866,13 @@ def write_relate_db(
     caa_edges: list[tuple[str, str]],
 ) -> None:
     rl_path.parent.mkdir(parents=True, exist_ok=True)
-    if rl_path.exists():
-        rl_path.unlink()
+    # Keep the .rl suffix so Relate opens it in single-file mode (not directory mode)
+    tmp_path = rl_path.with_name(f".{rl_path.stem}.tmp.rl")
+    if tmp_path.exists():
+        tmp_path.unlink()
 
-    db = relate.connect(str(rl_path))
+    db = relate.connect(str(tmp_path))
+    committed = False
     try:
         # Indexes
         for idx_cypher in [
@@ -937,8 +1026,13 @@ def write_relate_db(
             )
 
         db.commit()
+        committed = True
     finally:
         db.close()
+        if committed:
+            os.replace(tmp_path, rl_path)
+        elif tmp_path.exists():
+            tmp_path.unlink()
 
 
 def write_wasm_seed(
@@ -964,8 +1058,15 @@ def write_wasm_seed(
         },
     }
     raw_json = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    with gzip.open(seed_path, "wb", compresslevel=9) as gz:
-        gz.write(raw_json)
+    tmp_path = seed_path.with_suffix(seed_path.suffix + ".tmp")
+    try:
+        with gzip.open(tmp_path, "wb", compresslevel=9) as gz:
+            gz.write(raw_json)
+        os.replace(tmp_path, seed_path)
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink()
+        raise
 
 
 def verify_and_collect_stats(rl_path: Path, seed_path: Path) -> dict[str, Any]:
@@ -1197,11 +1298,23 @@ def main() -> int:
         emudhra_onecrl_spkis,
         emudhra_onecrl_iss_ser,
     ) = load_mozilla_onecrl(paths["mozilla_onecrl"])
-    mozilla_distrust_dates = load_mozilla_distrust_dates(paths["mozilla_included"])
+    mozilla_distrust_dates = load_mozilla_distrust_dates(
+        paths["mozilla_included"], paths["mozilla_tls"]
+    )
+    chrome_distrust_dates = load_chrome_distrust_dates(paths["chrome_tls"])
+    ms_distrust_dates = load_microsoft_distrust_dates(paths["microsoft_tls"])
+    print(
+        f"  Loaded distrust dates: Chrome={len(chrome_distrust_dates)}, "
+        f"Mozilla={len(mozilla_distrust_dates)}, Microsoft={len(ms_distrust_dates)}"
+    )
 
     print("Loading CCADB PEM index...")
     pems = load_pem_index(paths["pem_dir"])
     print(f"  Loaded {len(pems):,} PEM certificates from yearly CCADB files.")
+    if not pems:
+        raise RuntimeError(
+            f"No PEM certificates found in {paths['pem_dir']}. Aborting to avoid overwriting {RL_PATH}."
+        )
 
     print("Parsing DER certificates with cryptography...")
     certs, cert_objs = parse_certificates(
@@ -1213,8 +1326,14 @@ def main() -> int:
         emudhra_onecrl_spkis,
         emudhra_onecrl_iss_ser,
         mozilla_distrust_dates,
+        chrome_distrust_dates=chrome_distrust_dates,
+        ms_distrust_dates=ms_distrust_dates,
     )
     print(f"  Parsed {len(certs):,} active/unexpired/recent CA certificates.")
+    if not certs:
+        raise RuntimeError(
+            f"0 certificates parsed from {paths['v5']}. Aborting to avoid overwriting {RL_PATH}."
+        )
 
     print("Verifying cryptographic signatures for :VERIFIED_SIGNED_BY edges...")
     t_sig = time.time()

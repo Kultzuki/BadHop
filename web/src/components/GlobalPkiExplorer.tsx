@@ -36,44 +36,52 @@ export function GlobalPkiExplorer({
   const [killResult, setKillResult] = useState<CaKillSwitchResult | null>(null);
   const [diamond, setDiamond] = useState<SpkiDiamondGraph | null>(null);
   const [selectedNode, setSelectedNode] = useState<CertMetadata | null>(null);
-  const [loadingSim, setLoadingSim] = useState(false);
+  const [loadingKillSwitch, setLoadingKillSwitch] = useState(false);
+  const [loadingGraph, setLoadingGraph] = useState(false);
   const [spkiSearch, setSpkiSearch] = useState('');
   const [spkiFilter, setSpkiFilter] = useState<'all' | 'emudhra' | 'p256'>('all');
+  const killSwitchRequestIdRef = useRef(0);
   const graphRequestIdRef = useRef(0);
 
   useEffect(() => {
     if (!stats || !selectedOwner) return;
-    const reqId = ++graphRequestIdRef.current;
-    setLoadingSim(true);
+    const killReqId = ++killSwitchRequestIdRef.current;
+    const graphReqId = ++graphRequestIdRef.current;
+    setLoadingKillSwitch(true);
+    setLoadingGraph(true);
     onSimulateKillSwitch(selectedOwner)
       .then((res) => {
-        if (reqId !== graphRequestIdRef.current) return;
-        setKillResult(res);
-        setDiamond(res.sample_graph);
-        setActiveKillSwitchOwner(selectedOwner);
-        setSelectedNode(null);
+        if (killReqId === killSwitchRequestIdRef.current) {
+          setKillResult(res);
+        }
+        if (graphReqId === graphRequestIdRef.current) {
+          setDiamond(res.sample_graph);
+          setActiveKillSwitchOwner(selectedOwner);
+          setSelectedNode(null);
+        }
       })
       .catch(() => {
         // ignore
       })
       .finally(() => {
-        if (reqId === graphRequestIdRef.current) setLoadingSim(false);
+        if (killReqId === killSwitchRequestIdRef.current) setLoadingKillSwitch(false);
+        if (graphReqId === graphRequestIdRef.current) setLoadingGraph(false);
       });
   }, [selectedOwner, stats, onSimulateKillSwitch]);
 
   const handleSelectSpkiRow = async (spki: string) => {
-    const reqId = ++graphRequestIdRef.current;
-    setLoadingSim(true);
+    const graphReqId = ++graphRequestIdRef.current;
+    setLoadingGraph(true);
     try {
       const g = await onSelectSpki(spki);
-      if (reqId !== graphRequestIdRef.current) return;
+      if (graphReqId !== graphRequestIdRef.current) return;
       setDiamond(g);
       setActiveKillSwitchOwner(null);
       setSelectedNode(null);
     } catch {
       // ignore
     } finally {
-      if (reqId === graphRequestIdRef.current) setLoadingSim(false);
+      if (graphReqId === graphRequestIdRef.current) setLoadingGraph(false);
     }
   };
 
@@ -94,7 +102,7 @@ export function GlobalPkiExplorer({
   });
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-5 py-8 sm:px-6">
+    <div className="mx-auto max-w-6xl space-y-6 px-3 py-6 sm:px-6 sm:py-8">
       {/* Editorial Intro */}
       <div className="animate-fade-up max-w-3xl">
         <div className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
@@ -111,7 +119,7 @@ export function GlobalPkiExplorer({
       </div>
 
       {/* 4 Clean Stat Cards */}
-      <div className="animate-stagger-1 grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="animate-stagger-1 grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4">
         <div className="editorial-card rounded-2xl p-5">
           <div className="text-xs font-medium text-[var(--text-muted)]">
             P-256 Roots Retiring
@@ -224,13 +232,13 @@ export function GlobalPkiExplorer({
           </div>
 
           {/* Blast Radius Result KPIs */}
-          <div className="mt-5 grid grid-cols-3 gap-3">
+          <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
             <div className="rounded-xl border border-red-200 bg-red-50/70 p-3.5 dark:border-red-500/25 dark:bg-red-500/10">
               <div className="text-[11px] font-medium text-red-800 dark:text-red-300">
                 Downstream CAs Hit
               </div>
               <div className="mt-1 font-display text-2xl font-bold text-red-700 dark:text-red-300">
-                {loadingSim ? '…' : (killResult?.downstream_intermediates_impacted ?? 0)}
+                {loadingKillSwitch ? '…' : (killResult?.downstream_intermediates_impacted ?? 0)}
               </div>
               <div className="text-[11px] text-red-700/80 dark:text-red-300/80">
                 Active issuers affected
@@ -242,7 +250,7 @@ export function GlobalPkiExplorer({
                 Survive via Cross-Sign
               </div>
               <div className="mt-1 font-display text-2xl font-bold text-emerald-700 dark:text-emerald-300">
-                {loadingSim ? '…' : (killResult?.surviving_cross_signed_spkis ?? 0)}
+                {loadingKillSwitch ? '…' : (killResult?.surviving_cross_signed_spkis ?? 0)}
               </div>
               <div className="truncate text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
                 {killResult?.surviving_owners.length
@@ -256,7 +264,7 @@ export function GlobalPkiExplorer({
                 Docker Residual Risk
               </div>
               <div className="mt-1 font-display text-2xl font-bold text-amber-700 dark:text-amber-300">
-                {loadingSim ? '…' : (killResult?.container_exposed_cross_spkis ?? 0)}
+                {loadingKillSwitch ? '…' : (killResult?.container_exposed_cross_spkis ?? 0)}
               </div>
               <div className="text-[11px] text-amber-700/80 dark:text-amber-300/80">
                 Cross-signed keys open
@@ -306,7 +314,7 @@ export function GlobalPkiExplorer({
 
       {/* Live Cross-Sign Diamond Graph */}
       <div className="relative">
-        {loadingSim && (
+        {loadingGraph && (
           <div className="absolute right-6 top-5 z-20 inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
             Running graph simulation...
@@ -345,7 +353,7 @@ export function GlobalPkiExplorer({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-xs">
+            <div className="flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-xs">
               {(
                 [
                   { id: 'all', label: 'All' },
@@ -380,7 +388,7 @@ export function GlobalPkiExplorer({
           </div>
         </div>
 
-        <div className="mt-4 overflow-x-auto">
+        <div className="mt-4 max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label="Cross-signed authorities table">
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-[var(--border-hairline)] text-[var(--text-muted)]">

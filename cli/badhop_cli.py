@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import ipaddress
 import json
+import os
 import socket
 import ssl
 import subprocess
@@ -1008,8 +1009,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--db",
-        default=str(DEFAULT_DB_PATH),
-        help=f"Path to Relate PKI database (default: {DEFAULT_DB_PATH})",
+        default=None,
+        help=f"Path to Relate PKI database (default: $BADHOP_DB_PATH or {DEFAULT_DB_PATH})",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -1065,8 +1066,9 @@ def main(argv: list[str] | None = None) -> int:
         run_mcp_server(db_path=args.db)
         return 0
 
+    resolved_db = args.db or os.environ.get("BADHOP_DB_PATH") or str(DEFAULT_DB_PATH)
     try:
-        engine_ctx = BadHopEngine(args.db)
+        engine_ctx = BadHopEngine(resolved_db)
     except (FileNotFoundError, ValueError, Exception) as exc:
         if getattr(args, "as_json", False):
             print(json.dumps({"brand": "BadHop", "error": str(exc)}, indent=2))

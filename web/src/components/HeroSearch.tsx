@@ -50,12 +50,15 @@ export function HeroSearch({
   };
 
   return (
-    <section className="animate-fade-up pt-10 pb-8 text-center sm:pt-12 sm:pb-9">
+    <section className="animate-fade-up pt-7 pb-6 text-center sm:pt-12 sm:pb-9">
       <div className="mx-auto max-w-3xl">
         <h1 className="font-display text-3xl font-bold tracking-tight text-[var(--text-primary)] sm:text-[40px] sm:leading-[1.12]">
           Check if your website’s HTTPS certificates are ready for 2027
         </h1>
-        <p className="mx-auto mt-3 max-w-2xl text-[15px] leading-relaxed text-[var(--text-secondary)]">
+        <p className="mx-auto mt-3 text-base font-semibold text-[var(--text-primary)]">
+          One bad hop breaks HTTPS. Find it before your users do.
+        </p>
+        <p className="mx-auto mt-2 max-w-2xl text-[15px] leading-relaxed text-[var(--text-secondary)]">
           Chrome, Edge, and Windows are changing which certificate authorities they trust in early
           2027. Check how a website’s observed certificate chain fares under those policies.
         </p>

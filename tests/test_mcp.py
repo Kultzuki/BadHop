@@ -224,6 +224,26 @@ async def _run_mcp_protocol_checks() -> None:
             )
             assert "error" in _extract_tool_json(res_bad_cypher)
 
+            # 10. find_remediation on a P-256 intermediate BEFORE 2027-03-15 still returns LEAF_REISSUANCE_MANDATORY
+            res_p256_before = await session.call_tool(
+                "find_remediation",
+                arguments={"issuer_sha256": we1_sha, "date": "2026-12-08"},
+            )
+            data_p256_before = _extract_tool_json(res_p256_before)
+            assert data_p256_before["verdict"] == "LEAF_REISSUANCE_MANDATORY"
+            assert data_p256_before["reason_code"] == "DIRECT_ISSUER_TAINTED"
+
+            # 11. Mixed-quote Cypher write bypass is rejected
+            res_mixed = await session.call_tool(
+                "query_pki_cypher",
+                arguments={
+                    "cypher": "MATCH (n) WHERE n.x = \"a'b\" CREATE (m:Fake) SET m.y = 'c' RETURN m"
+                },
+            )
+            data_mixed = _extract_tool_json(res_mixed)
+            assert "error" in data_mixed
+            assert "Read-only" in data_mixed["error"]
+
 
 def test_badhop_mcp_stdio_protocol() -> None:
     asyncio.run(_run_mcp_protocol_checks())

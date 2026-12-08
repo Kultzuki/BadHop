@@ -32,6 +32,7 @@ from cli.badhop_cli import (
     run_bundle_audit,
 )
 from cli.badhop_engine import (
+    CHROME_P256_CA_DISTRUST_DATE,
     DEFAULT_DB_PATH,
     BadHopEngine,
     PemInputError,
@@ -125,12 +126,14 @@ def _validate_public_host_for_mcp(hostname: str, port: int) -> str:
     return host
 
 
+CYPHER_LITERAL_OR_COMMENT_RE = re.compile(
+    r"//[^\n]*|/\*[\s\S]*?\*/|'([^'\\]|\\.)*'|\"([^\"\\]|\\.)*\"|`([^`]|``)*`"
+)
+
+
 def _strip_cypher_literals(cypher: str) -> str:
-    """Remove string literals and backticked identifiers before checking for write keywords."""
-    no_single = re.sub(r"'([^'\\]|\\.)*'", "''", cypher)
-    no_double = re.sub(r'"([^"\\]|\\.)*"', '""', no_single)
-    no_backtick = re.sub(r"`([^`]|``)*`", "``", no_double)
-    return no_backtick
+    """Single-pass strip of comments, string literals, and backticked identifiers."""
+    return CYPHER_LITERAL_OR_COMMENT_RE.sub(" ", cypher)
 
 
 def _json_safe(val: Any) -> Any:
@@ -257,7 +260,7 @@ def create_mcp_server(db_path: str | Path | None = None) -> FastMCP:
                     "error": f"No CA certificate with sha256 '{issuer_sha256}' found in data/badhop.rl.",
                 }
 
-            # 1. Check whether the direct issuer itself violates validity or policy on sim_date
+            # 1. Check whether the direct issuer itself violates validity, policy, or uses P-256
             taint_reasons: list[str] = []
             nb = parse_iso_utc(issuer["not_before"])
             na = parse_iso_utc(issuer["not_after"])
@@ -265,6 +268,12 @@ def create_mcp_server(db_path: str | Path | None = None) -> FastMCP:
                 taint_reasons.append(f"expired on {issuer['not_after']}")
             elif sim_dt < nb:
                 taint_reasons.append(f"not yet valid until {issuer['not_before']}")
+
+            if issuer.get("is_p256_ca"):
+                taint_reasons.append(
+                    f"uses an ECDSA P-256 CA key (distrusted by Chrome/Edge starting "
+                    f"{CHROME_P256_CA_DISTRUST_DATE}; cross-signing cannot remediate a P-256 direct issuer)"
+                )
 
             target_stores = ("chrome_edge", "windows_schannel", "firefox", "apple")
             issuer_is_root = issuer.get("record_type") == "Root"
@@ -302,7 +311,7 @@ def create_mcp_server(db_path: str | Path | None = None) -> FastMCP:
                 """
                 MATCH (s:SPKI {spki_sha256: $spki})<-[:HAS_SPKI]-(alt:CACert)
                 WHERE alt.subject_dn_hash = $dn_hash
-                MATCH p = (alt)-[:VERIFIED_SIGNED_BY*0..5]->(r:CACert)
+                MATCH p = (alt)-[:VERIFIED_SIGNED_BY*0..6]->(r:CACert)
                 WHERE r.record_type = 'Root'
                 WITH alt, nodes(p) AS ns, [n IN nodes(p) | n.spki_sha256] AS spkis
                 WHERE ALL(i IN range(0, size(spkis) - 1)

@@ -268,22 +268,26 @@ export function App() {
   );
 
   useEffect(() => {
+    let cancelled = false;
     const client = new RelateWorkerClient((percent, message) => {
-      setProgress({ percent, message });
+      if (!cancelled) setProgress({ percent, message });
     });
     clientRef.current = client;
 
     client
       .init()
       .then((s) => {
+        if (cancelled) return;
         setStats(s);
         void loadCaseStudy(CASE_STUDIES[0]);
       })
       .catch((err) => {
+        if (cancelled) return;
         setWorkerError(err instanceof Error ? err.message : String(err));
       });
 
     return () => {
+      cancelled = true;
       cancelInFlightLiveFetch();
       client.terminate();
       clientRef.current = null;
@@ -313,6 +317,7 @@ export function App() {
   }, [activeView, stats, explorerData]);
 
   const handleSimDateChange = (newDate: string) => {
+    if (isAuditing || isFetchingLive) return;
     setSimDate(newDate);
     if (stats && chainPem.trim()) {
       void executeAudit({
@@ -343,6 +348,7 @@ export function App() {
   }, []);
 
   const handleWhatIfChange = (newOwner: string) => {
+    if (isAuditing || isFetchingLive) return;
     setWhatIfOwner(newOwner);
     if (stats && chainPem.trim()) {
       void executeAudit({
@@ -374,7 +380,7 @@ export function App() {
       />
 
       {activeView === 'check' && (
-        <main className="mx-auto max-w-6xl px-5 pb-16 sm:px-6">
+        <main className="mx-auto max-w-6xl px-3 pb-16 sm:px-6">
           <HeroSearch
             activeCaseId={activeCaseId}
             liveHostLabel={liveHostLabel}
@@ -411,6 +417,7 @@ export function App() {
                 simDate={simDate}
                 onSimDateChange={handleSimDateChange}
                 liveHostLabel={liveHostLabel}
+                disabled={isAuditing || isFetchingLive}
               />
 
               <TrustGraph
@@ -445,6 +452,7 @@ export function App() {
                   );
                 }}
                 isReady={Boolean(stats)}
+                disabled={isAuditing || isFetchingLive}
               />
             </div>
           )}
