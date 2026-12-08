@@ -1,0 +1,74 @@
+{
+  "generated_at": "2026-12-08T15:22:56Z",
+  "active_cutoff_utc": "2026-12-08T00:00:00Z",
+  "nodes": {
+    "CACert": 6295,
+    "SPKI": 5449,
+    "CAOwner": 173,
+    "CAADomain": 152
+  },
+  "edges": {
+    "VERIFIED_SIGNED_BY": 11729,
+    "HAS_SPKI": 6295,
+    "OWNED_BY": 6295,
+    "AUTHORIZED_FOR_CAA": 200
+  },
+  "p256": {
+    "roots_total": 10,
+    "roots_trusted_any_store": 5,
+    "trusted_root_names": [
+      "Amazon Root CA 3 (Amazon Trust Services)",
+      "GlobalSign ECC Root CA - R4 (Google Trust Services LLC)",
+      "GlobalSign ECC Root CA - R4 (Google Trust Services LLC)",
+      "Trustwave Global ECC P256 Certification Authority (SSL.com)",
+      "e-Szigno Root CA 2017 (Microsec Ltd.)"
+    ],
+    "intermediates_total": 608,
+    "active_unexpired_tls_p256_intermediates": 404,
+    "google_trust_services_p256_intermediates": [
+      "AE1",
+      "GIAG4 ECC",
+      "GTS CA 2A1",
+      "GTS CA 2D3",
+      "GTS CA 2D4",
+      "GTS CA 2D5",
+      "GTS CA 2D6",
+      "GTS CA 2P2",
+      "GTS Y3",
+      "GTS Y3",
+      "GTS Y4",
+      "GTS Y4",
+      "GlobalSign ECC256 EV SSL CA - G3",
+      "GlobalSign ECC256 SSL CA - G3",
+      "Google Internet Authority G3 ECC",
+      "WE1",
+      "WE1",
+      "WE2",
+      "WE2",
+      "WE3",
+      "WE3",
+      "WE4",
+      "WE4",
+      "WE5"
+    ]
+  },
+  "cross_signing": {
+    "spkis_with_ge_2_certs": 619,
+    "spkis_with_ge_2_owners": 101
+  },
+  "incidents_and_mozilla": {
+    "emudhra_weak_key_compromised_total": 12,
+    "emudhra_weak_key_compromised_sectigo_cross_signs": 6,
+    "emudhra_oct2026_certs_total": 36,
+    "emudhra_oct2026_sectigo_cross_signs": 18,
+    "emudhra_oct2026_in_onecrl": 12,
+    "mozilla_onecrl_flagged_total": 326,
+    "firefox_preloaded_intermediates_total": 1851
+  },
+  "artifacts": {
+    "badhop_rl_bytes": 23941120,
+    "badhop_rl_mb": 22.83,
+    "badhop_graph_json_gz_bytes": 2693221,
+    "badhop_graph_json_gz_mb": 2.57
+  }
+}

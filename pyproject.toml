@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "badhop"
+version = "0.1.0"
+description = "BadHop — Deterministic Web PKI Graph Analyzer, CLI, and MCP Server powered by Relate"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "relate-db>=1.5.0",
+    "cryptography>=42.0.0",
+    "rich>=13.0.0",
+    "mcp>=1.0.0",
+]
+
+[project.scripts]
+badhop = "cli.badhop_cli:main"
+
+[tool.setuptools.packages.find]
+include = ["cli*"]

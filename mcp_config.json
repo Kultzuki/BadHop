@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "badhop": {
+      "command": "<PATH_TO_REPO>/.venv/bin/badhop",
+      "args": ["mcp"],
+      "env": {
+        "BADHOP_DB_PATH": "<PATH_TO_REPO>/data/badhop.rl"
+      }
+    }
+  }
+}
