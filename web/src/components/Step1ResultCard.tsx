@@ -257,15 +257,18 @@ export function Step1ResultCard({
   const toneStyles = {
     emerald: {
       badge: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30',
-      iconWrap: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400',
+      iconWrap: 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-500/15 dark:bg-emerald-500/15 dark:text-emerald-400',
+      accent: 'border-t-[3px] border-t-emerald-500/80',
     },
     red: {
       badge: 'bg-red-50 text-red-700 border-red-200 dark:bg-red-500/10 dark:text-red-300 dark:border-red-500/30',
-      iconWrap: 'bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400',
+      iconWrap: 'bg-red-50 text-red-600 ring-1 ring-red-500/15 dark:bg-red-500/15 dark:text-red-400',
+      accent: 'border-t-[3px] border-t-red-500/80',
     },
     amber: {
       badge: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30',
-      iconWrap: 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400',
+      iconWrap: 'bg-amber-50 text-amber-600 ring-1 ring-amber-500/15 dark:bg-amber-500/15 dark:text-amber-400',
+      accent: 'border-t-[3px] border-t-amber-500/80',
     },
   }[verdict.tone];
 
@@ -279,7 +282,7 @@ export function Step1ResultCard({
           : ShieldAlert;
 
   return (
-    <section className="editorial-card animate-stagger-1 rounded-2xl p-4 sm:p-7">
+    <section className={`editorial-card animate-stagger-1 rounded-2xl p-4 sm:p-6 ${toneStyles.accent}`}>
       {/* Top Row: Step 1 Label + Date Switcher */}
       <div className="flex flex-col justify-between gap-4 border-b border-[var(--border-hairline)] pb-5 sm:flex-row sm:items-center">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -368,15 +371,15 @@ export function Step1ResultCard({
       )}
 
       {/* 1-Row Browser Status Strip */}
-      <div className="mt-6">
-        <div className="mb-2.5 flex items-center justify-between text-xs text-[var(--text-muted)]">
+      <div className="mt-5">
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-1 text-xs text-[var(--text-muted)]">
           <span className="font-medium">How browsers and servers see this website</span>
-          <span>Click any tile for details</span>
+          <span>Tap or click any tile for details</span>
         </div>
 
         <div
-          className={`grid grid-cols-2 gap-3 ${
-            visibleProfiles.length === 5 ? 'md:grid-cols-5' : 'md:grid-cols-4'
+          className={`grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3 ${
+            visibleProfiles.length === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
           }`}
         >
           {visibleProfiles.map((profile) => {
@@ -414,10 +417,10 @@ export function Step1ResultCard({
                 key={profile}
                 type="button"
                 onClick={() => setExpandedStore(isSelected ? null : profile)}
-                className={`group flex flex-col justify-between rounded-xl border p-3.5 text-left transition-all ${
+                className={`group flex min-h-[78px] flex-col justify-between rounded-xl border p-3.5 text-left transition-all active:scale-[0.99] ${
                   isSelected
-                    ? 'border-[var(--text-primary)] bg-[var(--bg-subtle)]'
-                    : 'border-[var(--border-hairline)] bg-[var(--bg-card)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]/60'
+                    ? 'border-[var(--text-primary)] bg-[var(--bg-subtle)] shadow-xs'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-card)] hover:-translate-y-[1px] hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]/50 hover:shadow-[var(--shadow-card)]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">

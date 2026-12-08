@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, Check, Copy, Globe, Loader2, Lock, AlertCircle } from 'lucide-react';
+import { ArrowRight, Check, Copy, Globe, Loader2, Lock, AlertCircle, X } from 'lucide-react';
 import { CASE_STUDIES, type CaseStudyPreset } from '../data/caseStudies';
 import { copyToClipboard } from '../utils/clipboard';
 
@@ -50,15 +50,15 @@ export function HeroSearch({
   };
 
   return (
-    <section className="animate-fade-up pt-7 pb-6 text-center sm:pt-12 sm:pb-9">
+    <section className="animate-fade-up pt-6 pb-5 text-center sm:pt-9 sm:pb-7">
       <div className="mx-auto max-w-3xl">
-        <h1 className="font-display text-3xl font-bold tracking-tight text-[var(--text-primary)] sm:text-[40px] sm:leading-[1.12]">
+        <h1 className="font-display text-[26px] font-extrabold leading-[1.15] tracking-tight text-[var(--text-primary)] sm:text-[38px] sm:leading-[1.12]">
           Check if your website’s HTTPS certificates are ready for 2027
         </h1>
-        <p className="mx-auto mt-3 text-base font-semibold text-[var(--text-primary)]">
+        <p className="mx-auto mt-2.5 text-[15px] font-semibold text-[var(--text-primary)] sm:text-base">
           One bad hop breaks HTTPS. Find it before your users do.
         </p>
-        <p className="mx-auto mt-2 max-w-2xl text-[15px] leading-relaxed text-[var(--text-secondary)]">
+        <p className="mx-auto mt-1.5 max-w-2xl text-sm leading-relaxed text-[var(--text-secondary)] sm:text-[15px]">
           Chrome, Edge, and Windows are changing which certificate authorities they trust in early
           2027. Check how a website’s observed certificate chain fares under those policies.
         </p>
@@ -66,23 +66,37 @@ export function HeroSearch({
         {/* Primary Website Input Bar */}
         <form
           onSubmit={handleSubmit}
-          className="mx-auto mt-7 flex max-w-2xl flex-col gap-2.5 sm:flex-row sm:items-center sm:rounded-2xl sm:border sm:border-[var(--border-hairline)] sm:bg-[var(--bg-card)] sm:p-1.5 sm:shadow-[var(--shadow-card)] sm:focus-within:border-[var(--border-strong)] sm:transition-all"
+          className="mx-auto mt-6 flex max-w-2xl flex-col gap-2.5 sm:flex-row sm:items-center sm:rounded-2xl sm:border sm:border-[var(--border-hairline)] sm:bg-[var(--bg-card)] sm:p-1.5 sm:shadow-[var(--shadow-card)] sm:transition-all sm:focus-within:border-[var(--border-strong)] sm:focus-within:ring-4 sm:focus-within:ring-black/[0.04] dark:sm:focus-within:ring-white/[0.06]"
         >
-          <div className="flex flex-1 items-center gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-card)] px-4 py-3 sm:border-0 sm:bg-transparent sm:py-2.5">
-            <Globe className="h-4.5 w-4.5 shrink-0 text-[var(--text-muted)]" />
+          <div className="flex flex-1 items-center gap-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3.5 py-3 shadow-[var(--shadow-card)] transition-all focus-within:border-[var(--border-strong)] sm:border-0 sm:bg-transparent sm:px-3.5 sm:py-2 sm:shadow-none">
+            <Globe className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
             <input
               type="text"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
               placeholder="Paste or type any website (e.g. github.com, openai.com)..."
               aria-label="Website domain to check"
-              className="w-full bg-transparent text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+              className="min-w-0 w-full bg-transparent text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
             />
+            {urlInput && (
+              <button
+                type="button"
+                onClick={() => setUrlInput('')}
+                aria-label="Clear website input"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
           <button
             type="submit"
             disabled={!urlInput.trim() || isFetchingLive || isAuditing || !isReady}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#111111] px-5 py-3 text-sm font-semibold text-white transition-all hover:bg-[#27272A] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#FAFAFA] dark:text-[#111111] dark:hover:bg-[#E4E4E7] sm:py-2.5"
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#111111] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#27272A] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#FAFAFA] dark:text-[#111111] dark:hover:bg-[#E4E4E7] sm:min-h-[40px]"
           >
             {isFetchingLive ? (
               <>
@@ -132,9 +146,9 @@ export function HeroSearch({
         )}
 
         {/* Quiet Examples & Offline Private File Row */}
-        <div className="mx-auto mt-5 flex max-w-4xl flex-col items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-4 text-xs sm:flex-row">
-          <div className="flex flex-wrap items-center justify-center gap-1.5 sm:justify-start">
-            <span className="mr-1 text-[var(--text-muted)]">Try real examples:</span>
+        <div className="mx-auto mt-5 flex max-w-4xl flex-col items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-4 text-xs lg:flex-row">
+          <div className="flex flex-wrap items-center justify-center gap-1.5 lg:justify-start">
+            <span className="mr-0.5 text-[var(--text-muted)]">Try real examples:</span>
             {CASE_STUDIES.map((cs) => {
               const active = activeCaseId === cs.id && !liveHostLabel;
               return (
@@ -143,10 +157,10 @@ export function HeroSearch({
                   type="button"
                   onClick={() => onSelectCaseStudy(cs)}
                   disabled={isAuditing || isFetchingLive}
-                  className={`rounded-full px-3 py-1 font-medium transition-all ${
+                  className={`min-h-[32px] rounded-full px-3 py-1 font-medium transition-all active:scale-[0.97] ${
                     active
-                      ? 'bg-[#111111] text-white dark:bg-[#FAFAFA] dark:text-[#111111]'
-                      : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                      ? 'bg-[#111111] text-white shadow-xs dark:bg-[#FAFAFA] dark:text-[#111111]'
+                      : 'border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {cs.shortTitle}
@@ -158,11 +172,11 @@ export function HeroSearch({
           <button
             type="button"
             onClick={onOpenOfflineModal}
-            className="inline-flex shrink-0 items-center gap-1.5 font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+            className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-1.5 font-medium text-emerald-800 transition-all hover:border-emerald-300 hover:bg-emerald-50 active:scale-[0.98] dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/15"
           >
-            <Lock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            <Lock className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
             <span>Audit a Private Server / Docker File (100% Offline)</span>
-            <ArrowRight className="h-3.5 w-3.5" />
+            <ArrowRight className="h-3.5 w-3.5 shrink-0" />
           </button>
         </div>
       </div>

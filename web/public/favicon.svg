@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <linearGradient id="bh-bg" x1="2" y1="2" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#18181B"/>
+      <stop offset="100%" stop-color="#09090B"/>
+    </linearGradient>
+    <linearGradient id="bh-arc" x1="7" y1="18" x2="29" y2="18" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+  </defs>
+  <!-- Squircle badge -->
+  <rect x="1" y="1" width="34" height="34" rx="9" fill="url(#bh-bg)" stroke="#27272A" stroke-width="1"/>
+  <!-- Broken lower hop path into bad node -->
+  <path d="M8.5 21.5C10.5 24.5 13 25.5 15 25.5" stroke="#EF4444" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 2.5" opacity="0.85"/>
+  <path d="M21 25.5C23 25.5 25.5 24.5 27.5 21.5" stroke="#EF4444" stroke-width="2" stroke-linecap="round" opacity="0.45"/>
+  <!-- Bad hop center node -->
+  <circle cx="18" cy="25.5" r="3" fill="#EF4444"/>
+  <path d="M16.8 24.3L19.2 26.7M19.2 24.3L16.8 26.7" stroke="#FFFFFF" stroke-width="1.25" stroke-linecap="round"/>
+  <!-- Clean emerald bypass hop arc over the bad node -->
+  <path d="M8.5 18.5C10.5 9.5 25.5 9.5 27.5 18.5" stroke="url(#bh-arc)" stroke-width="2.6" stroke-linecap="round"/>
+  <!-- Subtle directional chevron on top of arc -->
+  <path d="M16.8 9.2L19.6 11.4L16.8 13.6" stroke="#34D399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Left leaf anchor node & right trusted root node -->
+  <circle cx="8.5" cy="19.5" r="2.8" fill="#FAFAFA"/>
+  <circle cx="27.5" cy="19.5" r="2.8" fill="#10B981" stroke="#09090B" stroke-width="0.75"/>
+</svg>
